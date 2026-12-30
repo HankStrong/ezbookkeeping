@@ -4,6 +4,9 @@
             <f7-nav-title :title="tt('global.app.title')"></f7-nav-title>
         </f7-navbar>
 
+        <offline-transactions v-if="offlineOwner && offlineSupported" ref="offlineTransactions" :key="offlineOwner"
+                              :owner="offlineOwner" :language="userStore.currentUserLanguage" />
+
         <overview-dashboard :layout="layout" :loading="loading" @navigate="onNavigate" />
 
         <f7-toolbar tabbar icons bottom class="main-tabbar">
@@ -17,7 +20,7 @@
             </f7-link>
             <!-- "homepage-add-button" must have the "dragenabled" class, otherwise the popover disappears immediately after the second long press -->
             <f7-link id="homepage-add-button" class="link dragenabled"
-                     href="/transaction/add"
+                     href="#" @click.prevent="addTransaction"
                      :aria-label="tt('Add Transaction')"
                      @taphold="openTransactionTemplatePopover">
                 <f7-icon f7="plus_square" class="ebk-tarbar-big-icon" aria-hidden="true"></f7-icon>
@@ -35,6 +38,11 @@
         <f7-popover class="template-popover-menu" target-el="#homepage-add-button"
                     v-model:opened="showTransactionTemplatePopover">
             <f7-list dividers v-if="hasTransactionAddMenuItems">
+                <f7-list-item v-if="offlineOwner && offlineSupported" link="#" no-chevron popover-close
+                              :title="/^zh/i.test(userStore.currentUserLanguage) ? '保存离线草稿' : 'Save offline draft'"
+                              @click="offlineTransactions?.open()">
+                    <template #media><f7-icon f7="square_pencil"></f7-icon></template>
+                </f7-list-item>
                 <f7-list-item key="AIClipboardTextRecognition" link="#" no-chevron popover-close
                               :title="tt('AI Clipboard Text Recognition')"
                               @click="addByRecognizingClipboardText"
@@ -69,6 +77,7 @@
 
 <script setup lang="ts">
 import AIImageRecognitionSheet, { type AIImageRecognitionResult } from '@/components/mobile/AIImageRecognitionSheet.vue';
+import OfflineTransactions from '@/components/mobile/OfflineTransactions.vue';
 import OverviewDashboard from './overview/OverviewDashboard.vue';
 
 import { ref, computed, useTemplateRef } from 'vue';
@@ -82,6 +91,8 @@ import { useAccountsStore } from '@/stores/account.ts';
 import { useTransactionCategoriesStore } from '@/stores/transactionCategory.ts';
 import { useTransactionTemplatesStore } from '@/stores/transactionTemplate.ts';
 import { useOverviewStore } from '@/stores/overview.ts';
+import { useUserStore } from '@/stores/user.ts';
+import { getBasePath } from '@/lib/web.ts';
 
 import type { PartialRecord } from '@/core/base.ts';
 import {
@@ -126,6 +137,12 @@ const accountsStore = useAccountsStore();
 const transactionCategoriesStore = useTransactionCategoriesStore();
 const transactionTemplatesStore = useTransactionTemplatesStore();
 const overviewStore = useOverviewStore();
+const userStore = useUserStore();
+const offlineOwner = computed(() => userStore.currentUserBasicInfo?.username || '');
+const offlineSupported = import.meta.env['VITE_ENABLE_OFFLINE_BOOKKEEPING'] === 'true'
+    && window.isSecureContext && 'indexedDB' in window && 'serviceWorker' in navigator;
+const offlineTransactions = useTemplateRef<InstanceType<typeof OfflineTransactions>>('offlineTransactions');
+let checkingConnection = false;
 
 const aiImageRecognitionSheet = useTemplateRef<AIImageRecognitionSheetType>('aiImageRecognitionSheet');
 
@@ -144,7 +161,33 @@ const layout = computed<MobileOverviewLayout>(() => {
     }
 });
 
-const hasTransactionAddMenuItems = computed<boolean>(() => isTransactionFromAITextRecognitionEnabled() || isTransactionFromAIImageRecognitionEnabled() || (allNormalTransactionTemplates.value && allNormalTransactionTemplates.value.length > 0));
+const hasTransactionAddMenuItems = computed<boolean>(() => !!offlineTransactions.value || isTransactionFromAITextRecognitionEnabled() || isTransactionFromAIImageRecognitionEnabled() || (allNormalTransactionTemplates.value && allNormalTransactionTemplates.value.length > 0));
+
+async function addTransaction(): Promise<void> {
+    if (checkingConnection || showTransactionTemplatePopover.value) {
+        return;
+    }
+    const offline = offlineTransactions.value;
+    if (offline) {
+        checkingConnection = true;
+        try {
+            const response = await fetch(getBasePath() + '/api/', {
+                cache: 'no-store',
+                signal: AbortSignal.timeout(1200)
+            });
+            if (response.status >= 500) {
+                await offline.open();
+                return;
+            }
+        } catch {
+            await offline.open();
+            return;
+        } finally {
+            checkingConnection = false;
+        }
+    }
+    props.f7router.navigate('/transaction/add');
+}
 
 function openTransactionTemplatePopover(): void {
     if (hasTransactionAddMenuItems.value) {

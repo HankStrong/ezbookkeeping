@@ -1,23 +1,24 @@
 <template>
-    <button class="offline-entry button button-fill" type="button" @click="open">
-        {{ tr('Offline bookkeeping', '离线记账') }}<span v-if="drafts.length"> · {{ drafts.length }}</span>
-    </button>
+    <f7-block v-if="drafts.length" class="offline-pending">
+        <button class="button button-outline" type="button" @click="open(true)">
+            {{ drafts.length }} {{ tr('pending sync · View', '笔待同步 · 查看') }}
+        </button>
+    </f7-block>
     <f7-popup :opened="opened" @popup:closed="opened = false">
         <f7-page>
-            <f7-navbar :title="tr('Offline bookkeeping', '离线记账')">
+            <f7-navbar :title="queueOnly ? tr('Pending sync', '待同步') : tr('Add offline transaction', '离线添加交易')">
                 <f7-nav-right><f7-link @click="opened = false">{{ tr('Close', '关闭') }}</f7-link></f7-nav-right>
             </f7-navbar>
-            <f7-block>
-                <p role="status" aria-live="polite">{{ message }}</p>
+            <f7-block v-if="message"><p role="status" aria-live="polite">{{ message }}</p></f7-block>
+            <f7-block v-if="!queueOnly">
                 <form v-if="options" class="offline-form" @submit.prevent="save">
+                    <label>{{ tr('Amount', '金额') }}<input v-model.trim="amount" required inputmode="decimal" autocomplete="off" /></label>
                     <label>{{ tr('Type', '类型') }}
                         <select v-model.number="type" @change="categoryId = ''">
                             <option :value="3">{{ tr('Expense', '支出') }}</option>
                             <option :value="2">{{ tr('Income', '收入') }}</option>
                         </select>
                     </label>
-                    <label>{{ tr('Amount', '金额') }}<input v-model.trim="amount" required inputmode="decimal" autocomplete="off" /></label>
-                    <label>{{ tr('Date and time', '交易时间') }}<input v-model="dateTime" required type="datetime-local" /></label>
                     <label>{{ tr('Account', '付款或收款账户') }}
                         <select v-model="accountId" required>
                             <option disabled value="">—</option>
@@ -36,13 +37,17 @@
                             <option v-for="tag in options.tags" :key="tag.id" :value="tag.id">{{ tag.name }}</option>
                         </select>
                     </label>
+                    <details>
+                        <summary>{{ tr('Time, notes or screenshot', '时间、备注或截图') }}</summary>
+                        <label>{{ tr('Date and time', '交易时间') }}<input v-model="dateTime" required type="datetime-local" /></label>
                     <label>{{ tr('Description', '备注') }}<input v-model.trim="comment" maxlength="255" /></label>
                     <label>{{ tr('Screenshot attachment', '付款截图（附件）') }}<input ref="pictureInput" type="file" accept="image/*" /></label>
+                    </details>
                     <button class="button button-fill" :disabled="busy">{{ tr('Save on this phone', '保存到手机') }}</button>
                 </form>
             </f7-block>
-            <f7-block>
-                <h3>{{ tr('Pending sync', '待同步') }} · {{ drafts.length }}</h3>
+            <f7-block v-if="queueOnly">
+                <p>{{ drafts.length }} {{ tr('pending sync', '笔待同步') }}</p>
                 <ul v-if="drafts.length">
                     <li v-for="draft in drafts" :key="draft.id">
                         {{ new Date(draft.transaction.time * 1000).toLocaleString() }} · {{ (draft.transaction.sourceAmount / 100).toFixed(2) }}
@@ -76,6 +81,8 @@ import type { OfflineChoice, OfflineDraft, OfflineOptions } from '@/lib/offlineT
 const props = defineProps<{ owner: string; language: string }>();
 const transactions = useTransactionsStore();
 const opened = ref(false);
+const queueOnly = ref(false);
+let refreshingOptions = false;
 const busy = ref(false);
 const message = ref('');
 const drafts = ref<OfflineDraft[]>([]);
@@ -110,15 +117,18 @@ function selectable(items: (AccountInfoResponse | TransactionCategoryInfoRespons
     });
 }
 
-async function open(): Promise<void> {
+async function open(showQueue = false): Promise<void> {
     const owner = props.owner;
     if (!sameUser(owner)) {
         return;
     }
 
+    queueOnly.value = showQueue;
     opened.value = true;
     message.value = '';
-    updateDateTime();
+    if (!amount.value) {
+        updateDateTime();
+    }
 
     try {
         options.value = await getOfflineOptions(owner);
@@ -128,6 +138,20 @@ async function open(): Promise<void> {
         return;
     }
 
+    if (!showQueue && !options.value) {
+        await refreshOptions();
+        if (!options.value) {
+            message.value = tr('Connect to your home network once to download accounts and categories.', '请先连一次家庭网络，加载账户和分类。');
+        }
+    }
+}
+
+async function refreshOptions(): Promise<void> {
+    const owner = props.owner;
+    if (refreshingOptions || !sameUser(owner) || !navigator.onLine) {
+        return;
+    }
+    refreshingOptions = true;
     try {
         const [accounts, categories, tags] = await Promise.all([
             services.getAllAccounts({ visibleOnly: true }),
@@ -150,9 +174,9 @@ async function open(): Promise<void> {
         await cacheOfflineOptions(owner, updated);
         options.value = updated;
     } catch {
-        if (!options.value) {
-            message.value = tr('Open this screen once while connected to prepare offline bookkeeping.', '请在家连上 Wi-Fi 后打开此页一次，下载账户、分类和标签。');
-        }
+        // Keep the last local snapshot when the server is unavailable.
+    } finally {
+        refreshingOptions = false;
     }
 }
 
@@ -194,6 +218,7 @@ async function save(): Promise<void> {
         }
         message.value = tr('Saved on this phone. Pending sync.', '已保存到手机，等待同步。');
         drafts.value = await listOfflineDrafts(owner);
+        opened.value = false;
     } catch {
         message.value = tr('Could not save to this phone.', '保存失败，请检查手机存储。');
     } finally {
@@ -274,21 +299,20 @@ onMounted(async () => {
     try {
         if (sameUser(props.owner)) {
             drafts.value = await listOfflineDrafts(props.owner);
+            options.value = await getOfflineOptions(props.owner);
+            void refreshOptions();
         }
     } catch {
         // Opening the panel reports storage failures.
     }
 });
+defineExpose({ open });
 </script>
 
 <style scoped>
-.offline-entry {
-    position: fixed;
-    z-index: 5500;
-    right: 12px;
-    bottom: calc(75px + env(safe-area-inset-bottom));
-    width: auto;
-    box-shadow: 0 2px 6px #0003;
+.offline-pending {
+    margin-top: 12px;
+    margin-bottom: 12px;
 }
 .offline-form {
     display: grid;
