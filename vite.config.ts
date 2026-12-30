@@ -372,8 +372,7 @@ export default defineConfig(environment => {
                         'fonts/*.ttf',
                         'fonts/*.svg',
                         'fonts/*.woff',
-                        'css/*.css',
-                        'js/*.js'
+                        'js/sw.monaco-*'
                     ],
                     maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 MB
                     buildPlugins: {

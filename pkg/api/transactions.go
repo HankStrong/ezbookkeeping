@@ -1284,6 +1284,23 @@ func (a *TransactionsApi) TransactionCreateHandler(c *core.WebContext) (any, *er
 		return nil, errs.NewIncompleteOrIncorrectSubmissionError(err)
 	}
 
+	uid := c.GetCurrentUid()
+	var offlineDraftKey *string
+	if transactionCreateReq.OfflineDraftId != "" {
+		if transactionCreateReq.Type != models.TRANSACTION_TYPE_INCOME && transactionCreateReq.Type != models.TRANSACTION_TYPE_EXPENSE {
+			return nil, errs.ErrTransactionTypeInvalid
+		}
+		key := utils.Int64ToString(uid) + ":" + strings.ToLower(transactionCreateReq.OfflineDraftId)
+		offlineDraftKey = &key
+		existing, err := a.transactions.FindTransactionByOfflineDraftKey(c, uid, key)
+		if err != nil {
+			return nil, errs.ErrOperationFailed
+		}
+		if existing != nil {
+			return existing.ToTransactionInfoResponse(nil, false), nil
+		}
+	}
+
 	clientTimezone, err := c.GetClientTimezone()
 
 	if err != nil {
@@ -1340,7 +1357,6 @@ func (a *TransactionsApi) TransactionCreateHandler(c *core.WebContext) (any, *er
 		return nil, errs.ErrTransactionDestinationAmountCannotBeSet
 	}
 
-	uid := c.GetCurrentUid()
 	user, err := a.users.GetUserById(c, uid)
 
 	if err != nil {
@@ -1352,6 +1368,7 @@ func (a *TransactionsApi) TransactionCreateHandler(c *core.WebContext) (any, *er
 	}
 
 	transaction := a.createNewTransactionModel(uid, &transactionCreateReq, c.ClientIP())
+	transaction.OfflineDraftKey = offlineDraftKey
 
 	allUsedAccounts, err := a.getTransactionUsedAccounts(c, uid, []*models.Transaction{transaction})
 
@@ -1420,6 +1437,12 @@ func (a *TransactionsApi) TransactionCreateHandler(c *core.WebContext) (any, *er
 	err = a.transactions.CreateTransaction(c, transaction, tagIds, pictureIds, &transactionCreateReq.Notes)
 
 	if err != nil {
+		if offlineDraftKey != nil {
+			existing, lookupErr := a.transactions.FindTransactionByOfflineDraftKey(c, uid, *offlineDraftKey)
+			if lookupErr == nil && existing != nil {
+				return existing.ToTransactionInfoResponse(nil, false), nil
+			}
+		}
 		log.Errorf(c, "[transactions.TransactionCreateHandler] failed to create transaction \"id:%d\" for user \"uid:%d\", because %s", transaction.TransactionId, uid, err.Error())
 		return nil, errs.Or(err, errs.ErrOperationFailed)
 	}

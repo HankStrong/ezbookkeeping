@@ -555,6 +555,7 @@ export interface TransactionCreateRequest {
     readonly notes: string;
     readonly geoLocation?: TransactionGeoLocationRequest;
     readonly clientSessionId: string;
+    readonly offlineDraftId?: string;
 }
 
 export interface TransactionModifyRequest {

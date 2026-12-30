@@ -1,6 +1,8 @@
 <template>
     <f7-app v-bind="f7params">
         <f7-view id="main-view" main url="/"></f7-view>
+        <OfflineTransactions v-if="offlineOwner && offlineSupported" :key="offlineOwner" :owner="offlineOwner"
+                             :language="userStore.currentUserLanguage" />
     </f7-app>
 </template>
 
@@ -10,6 +12,7 @@ import { ref, computed, watch, onMounted } from 'vue';
 import type { Framework7Parameters, Notification, Actions, Dialog, Popover, Popup, Sheet } from 'framework7/types';
 import { f7ready } from 'framework7-vue';
 import routes from './router/mobile.ts';
+import OfflineTransactions from '@/components/mobile/OfflineTransactions.vue';
 
 import { useI18n } from '@/locales/helpers.ts';
 
@@ -42,6 +45,8 @@ const environmentsStore = useEnvironmentsStore();
 const userStore = useUserStore();
 const tokensStore = useTokensStore();
 const exchangeRatesStore = useExchangeRatesStore();
+const offlineOwner = computed(() => userStore.currentUserBasicInfo?.username || '');
+const offlineSupported = window.isSecureContext && 'indexedDB' in window && 'serviceWorker' in navigator;
 
 const f7params = ref<Framework7Parameters>({
     name: 'ezBookkeeping',

@@ -515,6 +515,16 @@ func (s *TransactionService) GetTransactionByTransactionId(c core.Context, uid i
 	return transaction, nil
 }
 
+// FindTransactionByOfflineDraftKey also finds deleted transactions so a replay cannot restore one.
+func (s *TransactionService) FindTransactionByOfflineDraftKey(c core.Context, uid int64, key string) (*models.Transaction, error) {
+	transaction := &models.Transaction{}
+	found, err := s.UserDataDB(uid).NewSession(c).Where("uid=? AND offline_draft_key=?", uid, key).Get(transaction)
+	if err != nil || !found {
+		return nil, err
+	}
+	return transaction, nil
+}
+
 // GetTransactionsByTransactionIds returns transaction models according to transaction ids
 func (s *TransactionService) GetTransactionsByTransactionIds(c core.Context, uid int64, transactionIds []int64) ([]*models.Transaction, error) {
 	if uid <= 0 {

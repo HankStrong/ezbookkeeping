@@ -246,6 +246,36 @@ registerRoute(
     })
 );
 
+const workerDirectory = new URL('./', self.location.href);
+const appDirectory = workerDirectory.pathname.endsWith('/mobile/') ? new URL('../', workerDirectory) : workerDirectory;
+const mobileEntry = new URL('mobile', appDirectory);
+
+self.addEventListener('install', (event: ExtendableEvent) => {
+    event.waitUntil(caches.open(SW_CODE_CACHE_NAME).then(cache => cache.addAll([
+        appDirectory.href,
+        mobileEntry.href,
+        new URL('server_settings.js', appDirectory).href,
+        new URL('mobile/server_settings.js', appDirectory).href
+    ])));
+});
+
+registerRoute(
+    ({ request, url }) => request.mode === 'navigate' && url.origin === appDirectory.origin
+        && (url.pathname === appDirectory.pathname || url.pathname === mobileEntry.pathname || url.pathname === mobileEntry.pathname + '/'),
+    new NetworkFirst({
+        cacheName: SW_CODE_CACHE_NAME,
+        networkTimeoutSeconds: 3
+    })
+);
+
+registerRoute(
+    ({ url }) => url.origin === self.location.origin && /^\/(?:mobile\/)?server_settings\.js$/.test(url.pathname),
+    new NetworkFirst({
+        cacheName: SW_CODE_CACHE_NAME,
+        networkTimeoutSeconds: 3
+    })
+);
+
 registerRoute(
     /.*\/(mobile|mobile\/|desktop|desktop\/)$/,
     new NetworkFirst({

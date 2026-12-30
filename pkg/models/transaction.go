@@ -142,6 +142,7 @@ type Transaction struct {
 	GeoLongitude         float64           `xorm:"INDEX(IDX_transaction_uid_deleted_time_longitude_latitude)"`
 	GeoLatitude          float64           `xorm:"INDEX(IDX_transaction_uid_deleted_time_longitude_latitude)"`
 	CreatedIp            string            `xorm:"VARCHAR(39)"`
+	OfflineDraftKey      *string `xorm:"VARCHAR(80) UNIQUE"`
 	ScheduledCreated     bool
 	CreatedUnixTime      int64
 	UpdatedUnixTime      int64
@@ -178,6 +179,7 @@ type TransactionCreateRequest struct {
 	Notes                string                         `json:"notes"`
 	GeoLocation          *TransactionGeoLocationRequest `json:"geoLocation" binding:"omitempty"`
 	ClientSessionId      string                         `json:"clientSessionId"`
+	OfflineDraftId       string                         `json:"offlineDraftId" binding:"omitempty,uuid4"`
 }
 
 // TransactionModifyRequest represents all parameters of transaction modification request
