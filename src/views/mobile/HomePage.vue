@@ -72,10 +72,12 @@
         <a-i-image-recognition-sheet ref="aiImageRecognitionSheet"
                                      v-model:show="showAIReceiptImageRecognitionSheet"
                                      @recognition:change="onReceiptRecognitionChanged"/>
+        <receipt-batch-review ref="receiptBatchReview" />
     </f7-page>
 </template>
 
 <script setup lang="ts">
+import ReceiptBatchReview from '@/components/common/ReceiptBatchReview.vue';
 import { isUserAIImageRecognitionEnabled } from '@/lib/userAIModels.ts';
 import AIImageRecognitionSheet, { type AIImageRecognitionResult } from '@/components/mobile/AIImageRecognitionSheet.vue';
 import OfflineTransactions from '@/components/mobile/OfflineTransactions.vue';
@@ -145,6 +147,7 @@ const offlineTransactions = useTemplateRef<InstanceType<typeof OfflineTransactio
 let checkingConnection = false;
 let suppressAddUntil = 0;
 
+const receiptBatchReview = useTemplateRef<InstanceType<typeof ReceiptBatchReview>>('receiptBatchReview');
 const aiImageRecognitionSheet = useTemplateRef<AIImageRecognitionSheetType>('aiImageRecognitionSheet');
 
 const loading = ref<boolean>(true);
@@ -341,54 +344,10 @@ function addByRecognizingClipboardText(): void {
     }
 }
 
-function onReceiptRecognitionChanged(result: AIImageRecognitionResult): void {
-    const recognizedResponse = result.response;
-    const autoUploadRecognizedImage = settingsStore.appSettings.autoUploadTransactionPictureForAIRecognition;
-    const params: string[] = ['recognizedReceipt=true'];
-
-    if (recognizedResponse.type) {
-        params.push(`type=${recognizedResponse.type}`);
-    }
-
-    if (recognizedResponse.time) {
-        params.push(`time=${recognizedResponse.time}`);
-    }
-
-    if (recognizedResponse.categoryId) {
-        params.push(`categoryId=${recognizedResponse.categoryId}`);
-    }
-
-    if (recognizedResponse.sourceAccountId) {
-        params.push(`accountId=${recognizedResponse.sourceAccountId}`);
-    }
-
-    if (recognizedResponse.destinationAccountId) {
-        params.push(`destinationAccountId=${recognizedResponse.destinationAccountId}`);
-    }
-
-    if (recognizedResponse.sourceAmount) {
-        params.push(`amount=${recognizedResponse.sourceAmount}`);
-    }
-
-    if (recognizedResponse.destinationAmount) {
-        params.push(`destinationAmount=${recognizedResponse.destinationAmount}`);
-    }
-
-    if (recognizedResponse.tagIds) {
-        params.push(`tagIds=${recognizedResponse.tagIds.join(',')}`);
-    }
-
-    if (recognizedResponse.comment) {
-        params.push(`comment=${encodeURIComponent(recognizedResponse.comment)}`);
-    }
-
-    params.push(`noTransactionDraft=true`);
-
-    props.f7router.navigate(`/transaction/add?${params.join('&')}`, {
-        props: {
-            autoUploadPicture: autoUploadRecognizedImage ? result.imageFile : undefined,
-        }
-    });
+async function onReceiptRecognitionChanged(results: AIImageRecognitionResult[]): Promise<void> {
+    try {
+        if (await receiptBatchReview.value?.open(results)) reload();
+    } catch (error) { showToast(error instanceof Error ? error.message : 'Unable to load image'); }
 }
 
 function onNavigate(type: MobileOverviewWidgetNavigationType, path?: string): void {
@@ -402,7 +361,6 @@ function onNavigate(type: MobileOverviewWidgetNavigationType, path?: string): vo
 }
 
 function onPageAfterIn(): void {
-    aiImageRecognitionSheet.value?.resumePending();
     if (!loading.value) {
         reload();
     }

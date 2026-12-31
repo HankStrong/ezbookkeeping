@@ -16,10 +16,10 @@
             </div>
         </f7-toolbar>
         <f7-page-content class="no-margin-vertical no-padding-vertical">
-            <f7-link @click="downloadDiagnostics">下载图片处理日志（v3）</f7-link>
+            <f7-link @click="downloadDiagnostics">下载图片处理日志（v4）</f7-link>
             <div class="image-container display-flex justify-content-center" @click="showOpenImage">
                 <img :src="imageSrc" v-if="imageSrc" />
-                <span v-if="totalCount > 0" class="padding">图片 {{ completedCount + 1 }} / {{ totalCount }} · 已识别 {{ completedCount }} · v3</span>
+                <span v-if="totalCount > 0" class="padding">已分析 {{ completedCount }} / {{ totalCount }} · 全部完成后统一复核 · v4</span>
                 <div class="image-container-background display-flex justify-content-center align-items-center text-align-center padding-horizontal" v-if="!imageSrc">
                     <div class="display-inline-flex flex-direction-column" v-if="!loading">
                         <span>{{ tt('Click here to select a receipt or transaction image') }}</span>
@@ -64,7 +64,7 @@ defineProps<{
 
 const emit = defineEmits<{
     (e: 'update:show', value: boolean): void;
-    (e: 'recognition:change', value: AIImageRecognitionResult): void;
+    (e: 'recognition:change', value: AIImageRecognitionResult[]): void;
 }>();
 
 const { tt } = useI18n();
@@ -79,11 +79,13 @@ const selectedCount = ref(0);
 const completedCount = ref(0);
 const totalCount = ref(0);
 let awaitingReturn = false;
-let pendingResult: AIImageRecognitionResult | undefined;
+let pendingResult: AIImageRecognitionResult[] | undefined;
+const batchResults: AIImageRecognitionResult[] = [];
+let runId = 0;
 let loadRevision = 0;
 
 function trace(event: string): void {
-    const entry = { time: new Date().toISOString(), version: 'image-queue-v3', event,
+    const entry = { time: new Date().toISOString(), version: 'image-queue-v4', event,
         total: totalCount.value, completed: completedCount.value, pending: pendingImages.length,
         loading: loading.value, recognizing: recognizing.value, awaitingReturn };
     logger.info('Image recognition queue', entry);
@@ -156,6 +158,7 @@ function openImage(event: Event): void {
     pendingImages.splice(0, pendingImages.length, ...images);
     selectedCount.value = pendingImages.length;
     completedCount.value = 0;
+    batchResults.length = 0;
     totalCount.value = images.length;
     awaitingReturn = false;
     trace('selected');
@@ -167,53 +170,52 @@ function openImage(event: Event): void {
     loadImage(image);
 }
 
-function confirm(): void {
-    if (loading.value || recognizing.value || !imageFile.value) {
-        return;
+async function confirm(): Promise<void> {
+    if (loading.value || recognizing.value || !imageFile.value) return;
+    if (!pendingImages.length && !batchResults.length) {
+        pendingImages.push(imageFile.value);
+        totalCount.value = 1;
     }
-
-    const currentImageFile = imageFile.value;
-    trace('recognition-start');
-    cancelRecognizingUuid.value = generateRandomUUID();
+    const currentRun = ++runId;
     recognizing.value = true;
     showCancelableLoading('Recognizing', 'AI can make mistakes. Check important info.', 'Cancel Recognition', cancelRecognize);
-
-    transactionsStore.recognizeReceiptImage({
-        imageFile: imageFile.value,
-        cancelableUuid: cancelRecognizingUuid.value
-    }).then(response => {
-        pendingImages.shift();
-        completedCount.value++;
-        selectedCount.value = pendingImages.length;
+    try {
+        while (pendingImages.length) {
+            trace('recognition-start');
+            const blob = await compressJpgImageByQuality(pendingImages[0]!, ImageUploadQualityType.HD720P);
+            if (currentRun !== runId) return;
+            const image = KnownFileType.JPG.createFileFromBlob(blob, 'image');
+            imageFile.value = image;
+            if (imageSrc.value) URL.revokeObjectURL(imageSrc.value);
+            imageSrc.value = URL.createObjectURL(blob);
+            cancelRecognizingUuid.value = generateRandomUUID();
+            const response = await transactionsStore.recognizeReceiptImage({ imageFile: image, cancelableUuid: cancelRecognizingUuid.value });
+            if (currentRun !== runId) return;
+            batchResults.push({ response, imageFile: image });
+            pendingImages.shift();
+            completedCount.value = batchResults.length;
+            selectedCount.value = pendingImages.length;
+            trace('recognition-success');
+        }
         awaitingReturn = true;
-        trace('recognition-success');
-        recognizing.value = false;
-        cancelRecognizingUuid.value = undefined;
-        closeAllDialog();
-        pendingResult = { response, imageFile: currentImageFile };
+        pendingResult = [...batchResults];
         emit('update:show', false);
-    }).catch(error => {
+    } catch (error) {
+        if (currentRun !== runId) return;
         trace('recognition-error');
-        if (error.canceled) {
-            return;
+        showToast(error instanceof Error ? error.message : 'Unable to recognize image');
+    } finally {
+        if (currentRun === runId) {
+            recognizing.value = false;
+            cancelRecognizingUuid.value = undefined;
+            closeAllDialog();
         }
-
-        recognizing.value = false;
-        cancelRecognizingUuid.value = undefined;
-        closeAllDialog();
-
-        if (!error.processed) {
-            showToast(error.message || error);
-        }
-    });
+    }
 }
 
 function cancelRecognize(): void {
-    if (!cancelRecognizingUuid.value) {
-        return;
-    }
-
-    transactionsStore.cancelRecognizeReceiptImage(cancelRecognizingUuid.value);
+    runId++;
+    if (cancelRecognizingUuid.value) transactionsStore.cancelRecognizeReceiptImage(cancelRecognizingUuid.value);
     recognizing.value = false;
     cancelRecognizingUuid.value = undefined;
     closeAllDialog();
@@ -223,6 +225,8 @@ function cancelRecognize(): void {
 
 function cancel(): void {
     trace('cancel');
+    runId++;
+    batchResults.length = 0;
     awaitingReturn = false;
     pendingImages.length = 0;
     selectedCount.value = 0;
@@ -249,6 +253,10 @@ function onSheetClosed(): void {
         const result = pendingResult;
         pendingResult = undefined;
         emit('recognition:change', result);
+        batchResults.length = 0;
+        completedCount.value = 0;
+        totalCount.value = 0;
+        awaitingReturn = false;
     }
 }
 
@@ -257,19 +265,7 @@ function openPicker(): void {
     showOpenImage();
 }
 
-function resumePending(): void {
-    trace('page-return');
-    if (!awaitingReturn || loading.value || recognizing.value) return;
-    awaitingReturn = false;
-    const image = pendingImages[0];
-    selectedCount.value = pendingImages.length;
-    if (image) {
-        emit('update:show', true);
-        loadImage(image);
-    }
-}
-
-defineExpose({ loadImage, openPicker, resumePending });
+defineExpose({ loadImage, openPicker });
 </script>
 
 <style>

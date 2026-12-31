@@ -678,6 +678,7 @@
     <edit-dialog ref="editDialog" :type="TransactionEditPageType.Transaction" />
     <batch-add-dialog ref="batchAddDialog" />
     <a-i-image-recognition-dialog ref="aiImageRecognitionDialog" />
+    <receipt-batch-review ref="receiptBatchReview" />
     <import-dialog ref="importDialog" />
 
     <account-filter-settings-dialog type="transactionListCurrent"
@@ -699,6 +700,7 @@ import { VMenu } from 'vuetify/components/VMenu';
 import PaginationButtons from '@/components/desktop/PaginationButtons.vue';
 import EditDialog from './list/dialogs/EditDialog.vue';
 import BatchAddDialog from './list/dialogs/BatchAddDialog.vue';
+import ReceiptBatchReview from '@/components/common/ReceiptBatchReview.vue';
 import TransactionAddMenu from '@/components/desktop/TransactionAddMenu.vue';
 import type { TransactionAddAction } from '@/stores/desktopPage.ts';
 import AIImageRecognitionDialog from './list/dialogs/AIImageRecognitionDialog.vue';
@@ -912,6 +914,7 @@ const tagFilterMenu = useTemplateRef<VMenu>('tagFilterMenu');
 
 const editDialog = useTemplateRef<EditDialogType>('editDialog');
 const batchAddDialog = useTemplateRef<BatchAddDialogType>('batchAddDialog');
+const receiptBatchReview = useTemplateRef<InstanceType<typeof ReceiptBatchReview>>('receiptBatchReview');
 const aiImageRecognitionDialog = useTemplateRef<AIImageRecognitionDialogType>('aiImageRecognitionDialog');
 const importDialog = useTemplateRef<ImportDialogType>('importDialog');
 
@@ -1674,29 +1677,9 @@ function addByRecognizingClipboardText(): void {
 async function addByRecognizingImage(): Promise<void> {
     try {
         const results = await aiImageRecognitionDialog.value?.open();
-        if (!results) return;
-        for (const result of results) {
-            const recognizedResponse = result.response;
-            const autoUploadRecognizedImage = settingsStore.appSettings.autoUploadTransactionPictureForAIRecognition;
-
-            const saved = await editDialog.value?.open({
-                time: recognizedResponse.time,
-                type: recognizedResponse.type,
-                categoryId: recognizedResponse.categoryId,
-                accountId: recognizedResponse.sourceAccountId,
-                destinationAccountId: recognizedResponse.destinationAccountId,
-                amount: recognizedResponse.sourceAmount,
-                destinationAmount: recognizedResponse.destinationAmount,
-                tagIds: recognizedResponse.tagIds ? recognizedResponse.tagIds.join(',') : undefined,
-                comment: recognizedResponse.comment,
-                autoUploadPicture: autoUploadRecognizedImage ? result.imageFile : undefined,
-                noTransactionDraft: true
-            });
-            if (saved?.message) desktopPageStore.addToast(saved.message);
-            reload(false, false);
-        }
+        if (results?.length && await receiptBatchReview.value?.open(results)) reload(false, false);
     } catch (error) {
-        if (error) desktopPageStore.addErrorToast(error instanceof Error ? error.message : typeof error === 'string' ? error : tt('Unable to recognize image'));
+        if (error) desktopPageStore.addErrorToast(error instanceof Error ? error.message : tt('Unable to recognize image'));
     }
 }
 

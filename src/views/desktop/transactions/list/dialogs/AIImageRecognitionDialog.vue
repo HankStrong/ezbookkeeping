@@ -6,7 +6,7 @@
                                   :cancel-button-title="tt('Cancel')"
                                   @cancel="cancel">
             <template #toolbar>
-                <span v-if="batchFiles.length" class="mx-2">已分析 {{ batchResults.length }} / {{ batchFiles.length }} 张，完成后逐笔确认；中断后可再次点击识别继续</span>
+                <span v-if="batchFiles.length" class="mx-2">已分析 {{ batchResults.length }} / {{ batchFiles.length }} 张，完成后统一表格复核；中断后可再次点击识别继续</span>
                 <v-btn class="mx-2" density="comfortable" variant="outlined"
                        :disabled="loading || recognizing || !imageFile" @click="recognize"
                        v-if="!recognizing">{{ tt('Recognize') }}
