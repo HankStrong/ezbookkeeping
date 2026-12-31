@@ -1,3 +1,5 @@
+import type { WalletGroup } from '@/lib/walletGroups.ts';
+import type { UserAIModelSettings, UserAIModelUpdate } from '@/lib/userAIModels.ts';
 import axios, { type AxiosRequestConfig, type AxiosRequestHeaders, type AxiosResponse } from 'axios';
 
 import type { ApiResponse } from '@/core/api.ts';
@@ -538,6 +540,12 @@ export default {
             timeout: DEFAULT_CLEAR_ALL_TRANSACTIONS_API_TIMEOUT
         } as ApiRequestConfig);
     },
+    getWalletGroups: (): ApiResponsePromise<WalletGroup[]> => {
+        return axios.get<ApiResponse<WalletGroup[]>>('v1/accounts/wallet_groups/get.json', { ignoreError: true } as ApiRequestConfig);
+    },
+    updateWalletGroups: (groups: WalletGroup[]): ApiResponsePromise<WalletGroup[]> => {
+        return axios.post<ApiResponse<WalletGroup[]>>('v1/accounts/wallet_groups/update.json', { groups });
+    },
     getAllAccounts: ({ visibleOnly }: { visibleOnly: boolean }): ApiResponsePromise<AccountInfoResponse[]> => {
         return axios.get<ApiResponse<AccountInfoResponse[]>>('v1/accounts/list.json?visible_only=' + visibleOnly);
     },
@@ -934,6 +942,17 @@ export default {
         return axios.post<ApiResponse<RecognizedTransactionResponse>>('v1/llm/transactions/recognize_text.json', {
             text: text
         }, {
+            timeout: DEFAULT_LLM_API_TIMEOUT
+        } as ApiRequestConfig);
+    },
+    getUserAIModels: (): ApiResponsePromise<UserAIModelSettings> => {
+        return axios.get<ApiResponse<UserAIModelSettings>>('v1/llm/image_models/get.json', {
+            ignoreError: true
+        } as ApiRequestConfig);
+    },
+    updateUserAIModels: (request: UserAIModelUpdate): ApiResponsePromise<UserAIModelSettings> => {
+        return axios.post<ApiResponse<UserAIModelSettings>>('v1/llm/image_models/update.json', request, {
+            ignoreError: true,
             timeout: DEFAULT_LLM_API_TIMEOUT
         } as ApiRequestConfig);
     },

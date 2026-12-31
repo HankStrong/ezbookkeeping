@@ -15,6 +15,11 @@
 
         <div class="margin-top-half margin-bottom">
             <asset-summary-widget scene="accountList" :loading="loading" :support-hide-account-balance="true" />
+        <wallet-groups-panel v-if="walletGroupsLoaded && !loading && !sortable"
+                             :groups="walletGroups" :accounts="walletViewAccounts" :visible="viewByWallet"
+                             @toggle="viewByWallet = !viewByWallet" @saved="walletGroups = $event"
+                             @account="openWalletAccount" />
+
         </div>
 
         <div class="skeleton-text" v-if="loading">
@@ -48,7 +53,7 @@
 
         <div :key="accountCategory.type"
              v-for="accountCategory in AccountCategory.values(customAccountCategoryOrder)"
-             v-show="!loading && ((showHidden && hasAccount(accountCategory, false)) || hasAccount(accountCategory, true))">
+             v-show="(!walletGroups.length || !viewByWallet || sortable) && !loading && ((showHidden && hasAccount(accountCategory, false)) || hasAccount(accountCategory, true))">
             <f7-list strong inset dividers sortable class="list-has-group-title account-list margin-vertical"
                      :sortable-enabled="sortable"
                      v-if="allCategorizedAccountsMap[accountCategory.type]"
@@ -230,6 +235,8 @@
 </template>
 
 <script setup lang="ts">
+import WalletGroupsPanel from '@/components/common/WalletGroupsPanel.vue';
+import { useWalletGroups } from '@/lib/walletGroups.ts';
 import AssetSummaryWidget from '@/views/mobile/overview/widgets/AssetSummaryWidget.vue';
 
 import { ref, computed } from 'vue';
@@ -276,6 +283,19 @@ const {
 const rootStore = useRootStore();
 const settingsStore = useSettingsStore();
 const accountsStore = useAccountsStore();
+const { walletGroups, walletGroupsLoaded } = useWalletGroups();
+const viewByWallet = ref(true);
+const walletViewAccounts = computed(() => accountsStore.allVisiblePlainAccounts.map(account => ({
+    id: account.id,
+    name: account.name,
+    comment: account.comment,
+    balance: accountBalance(account, undefined, showAccountBalance.value)
+})));
+
+function openWalletAccount(id: string): void {
+    props.f7router.navigate('/transaction/list?accountIds=' + encodeURIComponent(id));
+}
+
 
 const loadingError = ref<unknown | null>(null);
 const sortable = ref<boolean>(false);

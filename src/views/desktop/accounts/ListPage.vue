@@ -33,7 +33,7 @@
                 v-show="!hideAccountCategoriesWithoutAccounts || (allCategorizedAccountsMap[accountCategory.type] && allCategorizedAccountsMap[accountCategory.type]!.accounts.length > 0)">
                 <a class="d-flex align-center cursor-pointer"
                    :class="{ 'router-link-active router-link-exact-active': activeAccountCategoryType === accountCategory.type, 'disabled': loading }"
-                   @click="activeAccountCategoryType = accountCategory.type">
+                   @click="activeAccountCategoryType = accountCategory.type; viewByWallet = false">
                     <ItemIcon icon-type="account" :icon-id="accountCategory.defaultAccountIconId" />
                     <div class="nav-item-title d-flex flex-column text-truncate">
                         <small class="text-truncate text-start smaller" v-if="!loading || allAccountCount > 0">{{ accountCategoryTotalBalance(accountCategory, false) }}</small>
@@ -48,7 +48,11 @@
         </template>
 
         <template #content>
-            <v-window class="d-flex flex-grow-1 disable-tab-transition w-100-window-container" v-model="activeTab">
+            <wallet-groups-panel v-if="walletGroupsLoaded && !loading"
+                                 :groups="walletGroups" :accounts="walletViewAccounts" :visible="viewByWallet"
+                                 @toggle="viewByWallet = !viewByWallet" @saved="walletGroups = $event"
+                                 @account="openWalletAccount" />
+            <v-window v-if="!walletGroups.length || !viewByWallet" class="d-flex flex-grow-1 disable-tab-transition w-100-window-container" v-model="activeTab">
                 <v-window-item value="accountPage">
                     <v-card min-height="780">
                         <template #title>
@@ -336,6 +340,9 @@
 </template>
 
 <script setup lang="ts">
+import WalletGroupsPanel from '@/components/common/WalletGroupsPanel.vue';
+import { useWalletGroups } from '@/lib/walletGroups.ts';
+import { useRouter } from 'vue-router';
 import ConfirmDialog from '@/components/desktop/ConfirmDialog.vue';
 import EditDialog from './list/dialogs/EditDialog.vue';
 import ReconciliationStatementDialog from './list/dialogs/ReconciliationStatementDialog.vue';
@@ -421,6 +428,20 @@ const {
 const settingsStore = useSettingsStore();
 const userStore = useUserStore();
 const accountsStore = useAccountsStore();
+const walletRouter = useRouter();
+const { walletGroups, walletGroupsLoaded } = useWalletGroups();
+const viewByWallet = ref(true);
+const walletViewAccounts = computed(() => accountsStore.allVisiblePlainAccounts.map(account => ({
+    id: account.id,
+    name: account.name,
+    comment: account.comment,
+    balance: accountBalance(account, undefined, showAccountBalance.value)
+})));
+
+function openWalletAccount(id: string): void {
+    void walletRouter.push({ path: '/transaction/list', query: { accountIds: id } });
+}
+
 const desktopPageStore = useDesktopPageStore();
 
 const confirmDialog = useTemplateRef<ConfirmDialogType>('confirmDialog');

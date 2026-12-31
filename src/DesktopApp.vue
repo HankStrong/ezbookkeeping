@@ -23,6 +23,9 @@
 </template>
 
 <script setup lang="ts">
+import { watchUserAIImageCapability } from '@/lib/userAIModels.ts';
+import services from '@/lib/services.ts';
+
 import { ref, computed, watch, onMounted } from 'vue';
 
 import { useTheme } from 'vuetify';
@@ -62,6 +65,13 @@ const rootStore = useRootStore();
 const desktopPageStore = useDesktopPageStore();
 const settingsStore = useSettingsStore();
 const userStore = useUserStore();
+watchUserAIImageCapability(() => userStore.currentUserBasicInfo?.username, async () => {
+    if (isUserUnlocked()) {
+        return (await services.getUserAIModels()).data.result?.imageEnabled;
+    }
+    return undefined;
+});
+
 const tokensStore = useTokensStore();
 const exchangeRatesStore = useExchangeRatesStore();
 

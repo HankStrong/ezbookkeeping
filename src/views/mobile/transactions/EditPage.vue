@@ -5,9 +5,14 @@
             <f7-nav-title :title="tt(title)"></f7-nav-title>
             <f7-nav-right :class="{ 'navbar-compact-icons': true, 'disabled': loading }" v-if="mode !== TransactionEditPageMode.View || transaction.type !== TransactionType.ModifyBalance">
                 <f7-link icon-f7="ellipsis" :aria-label="tt('More')" @click="showMoreActionSheet = true"></f7-link>
-                <f7-link icon-f7="checkmark_alt" :class="{ 'disabled': inputIsEmpty || submitting || recognizing }" :aria-label="tt('Save')" @click="save(AfterSaveAction.GoBack)" v-if="mode !== TransactionEditPageMode.View"></f7-link>
+                <f7-link icon-f7="checkmark_alt" :class="{ 'disabled': loading || submitting || recognizing }" :aria-label="tt('Save')" @click="save(AfterSaveAction.GoBack)" v-if="mode !== TransactionEditPageMode.View"></f7-link>
             </f7-nav-right>
         </f7-navbar>
+
+        <f7-block v-if="!loading && mode !== TransactionEditPageMode.View && inputEmptyProblemMessage"
+                  class="text-color-red margin-vertical" role="status">
+            {{ tt(inputEmptyProblemMessage) }}
+        </f7-block>
 
         <f7-block :class="{ 'subnav-segmented-bar': true, 'disabled': loading }">
             <f7-segmented strong round :class="{ 'readonly': pageTypeAndMode?.type === TransactionEditPageType.Transaction && mode !== TransactionEditPageMode.Add && mode !== TransactionEditPageMode.Edit }">
@@ -199,22 +204,22 @@
                 class="list-item-with-header-and-title"
                 link="#" no-chevron
                 :class="{ 'disabled': !allVisibleAccounts.length || (mode === TransactionEditPageMode.Edit && transaction.type === TransactionType.ModifyBalance), 'readonly': mode === TransactionEditPageMode.View }"
-                :header="tt(sourceAccountTitle)"
-                :title="sourceAccountName"
+                :header="showHouseholdAttribution ? householdText('Payment account', '付款账户') : tt(sourceAccountTitle)"
+                :title="showHouseholdAttribution ? householdPaymentTitle : sourceAccountName"
                 @click="showSourceAccountSheet = true"
             >
-                <two-column-list-item-selection-sheet primary-key-field="id" primary-value-field="category"
+                <two-column-list-item-selection-sheet primary-key-field="category" primary-value-field="category"
                                                       primary-title-field="name" primary-footer-field="displayBalance"
                                                       primary-icon-field="icon" primary-icon-type-field="iconType" primary-icon-type="account"
                                                       primary-sub-items-field="accounts"
-                                                      :primary-title-i18n="true"
+                                                      :primary-title-i18n="!showHouseholdAttribution && !walletGroups.length"
                                                       secondary-key-field="id" secondary-value-field="id"
                                                       secondary-title-field="name" secondary-footer-field="displayBalance"
                                                       secondary-icon-field="icon" secondary-icon-type-field="iconType" secondary-icon-type="account" secondary-color-field="color"
                                                       :enable-filter="true" :filter-placeholder="tt('Find account')" :filter-no-items-text="tt('No available account')"
-                                                      :items="allVisibleCategorizedAccounts"
+                                                      :items="showHouseholdAttribution ? householdPaymentAccounts : walletPickerAccounts"
                                                       v-model:show="showSourceAccountSheet"
-                                                      v-model="transaction.sourceAccountId">
+                                                      v-model="sourcePaymentSelection">
                 </two-column-list-item-selection-sheet>
             </f7-list-item>
 
@@ -227,16 +232,16 @@
                 v-if="transaction.type === TransactionType.Transfer"
                 @click="showDestinationAccountSheet = true"
             >
-                <two-column-list-item-selection-sheet primary-key-field="id" primary-value-field="category"
+                <two-column-list-item-selection-sheet primary-key-field="category" primary-value-field="category"
                                                       primary-title-field="name" primary-footer-field="displayBalance"
                                                       primary-icon-field="icon" primary-icon-type-field="iconType" primary-icon-type="account"
                                                       primary-sub-items-field="accounts"
-                                                      :primary-title-i18n="true"
+                                                      :primary-title-i18n="!walletGroups.length"
                                                       secondary-key-field="id" secondary-value-field="id"
                                                       secondary-title-field="name" secondary-footer-field="displayBalance"
                                                       secondary-icon-field="icon" secondary-icon-type-field="iconType" secondary-icon-type="account" secondary-color-field="color"
                                                       :enable-filter="true" :filter-placeholder="tt('Find account')" :filter-no-items-text="tt('No available account')"
-                                                      :items="allVisibleCategorizedAccounts"
+                                                      :items="walletPickerAccounts"
                                                       v-model:show="showDestinationAccountSheet"
                                                       v-model="transaction.destinationAccountId">
                 </two-column-list-item-selection-sheet>
@@ -367,21 +372,21 @@
             >
                 <transaction-tag-selection-sheet :allow-add-new-tag="true" :enable-filter="true"
                                                  v-model:show="showTransactionTagSheet"
-                                                 v-model="transaction.tagIds">
+                                                 v-model="standardTagIds" :excluded-tag-ids="showHouseholdAttribution ? memberIds : undefined">
                 </transaction-tag-selection-sheet>
 
                 <template #footer>
-                    <f7-block class="margin-top-half no-padding no-margin" v-if="transaction.tagIds && transaction.tagIds.length">
+                    <f7-block class="margin-top-half no-padding no-margin" v-if="standardTagIds.length">
                         <f7-chip media-text-color="var(--f7-chip-text-color)" class="transaction-edit-tag"
                                  :text="allTagsMap[tagId]?.name ?? ''"
                                  :key="tagId"
-                                 v-for="tagId in transaction.tagIds">
+                                 v-for="tagId in standardTagIds">
                             <template #media>
                                 <f7-icon f7="number"></f7-icon>
                             </template>
                         </f7-chip>
                     </f7-block>
-                    <f7-block class="margin-top-half no-padding no-margin" v-else-if="!transaction.tagIds || !transaction.tagIds.length">
+                    <f7-block class="margin-top-half no-padding no-margin" v-else>
                         <f7-chip class="transaction-edit-tag" :text="tt('None')">
                         </f7-chip>
                     </f7-block>
@@ -491,15 +496,22 @@
             </f7-actions-group>
         </f7-actions>
 
-        <template #fixed v-if="quickSaveButtonStyleType === TransactionQuickSaveButtonStyle.BottomLeftFloating.type || quickSaveButtonStyleType === TransactionQuickSaveButtonStyle.BottomCenterFloating.type || quickSaveButtonStyleType === TransactionQuickSaveButtonStyle.BottomRightFloating.type">
-            <f7-fab id="quick-save-button" :class="{ 'disabled': inputIsEmpty || submitting || recognizing }" :position="quickSaveButtonFloatingPosition"
+        <f7-toolbar tabbar bottom v-if="showHouseholdAttribution && mode !== TransactionEditPageMode.View">
+            <f7-link class="household-save" :class="{ 'disabled': loading || submitting || recognizing }"
+                     @click="save(AfterSaveAction.GoBack)">
+                {{ householdText('Save expense', '保存支出') }}
+            </f7-link>
+        </f7-toolbar>
+
+        <template #fixed v-if="!showHouseholdAttribution && (quickSaveButtonStyleType === TransactionQuickSaveButtonStyle.BottomLeftFloating.type || quickSaveButtonStyleType === TransactionQuickSaveButtonStyle.BottomCenterFloating.type || quickSaveButtonStyleType === TransactionQuickSaveButtonStyle.BottomRightFloating.type)">
+            <f7-fab id="quick-save-button" :class="{ 'disabled': loading || submitting || recognizing }" :position="quickSaveButtonFloatingPosition"
                     :text="tt(quickSaveButtonTitle)"
                     @click="quickSave" v-if="mode !== TransactionEditPageMode.View">
             </f7-fab>
         </template>
 
-        <f7-toolbar id="quick-save-button" class="compact-tabbar" tabbar bottom v-if="quickSaveButtonStyleType === TransactionQuickSaveButtonStyle.BottomFixed.type && mode !== TransactionEditPageMode.View">
-            <f7-link :class="{ 'disabled': inputIsEmpty || submitting || recognizing }" @click="quickSave">
+        <f7-toolbar id="quick-save-button" class="compact-tabbar" tabbar bottom v-if="!showHouseholdAttribution && quickSaveButtonStyleType === TransactionQuickSaveButtonStyle.BottomFixed.type && mode !== TransactionEditPageMode.View">
+            <f7-link :class="{ 'disabled': loading || submitting || recognizing }" @click="quickSave">
                 <span class="tabbar-primary-link">{{ tt(quickSaveButtonTitle) }}</span>
             </f7-link>
         </f7-toolbar>
@@ -553,6 +565,9 @@
 </template>
 
 <script setup lang="ts">
+import { paymentTypeName } from '@/lib/householdPayments.ts';
+import { useHouseholdMembers } from '@/lib/householdMembers.ts';
+import { groupAccountsForPicker, useWalletGroups } from '@/lib/walletGroups.ts';
 import { ref, computed, useTemplateRef } from 'vue';
 import type { PhotoBrowser, Router } from 'framework7/types';
 
@@ -570,7 +585,6 @@ import { useSettingsStore } from '@/stores/setting.ts';
 import { useUserStore } from '@/stores/user.ts';
 import { useAccountsStore } from '@/stores/account.ts';
 import { useTransactionCategoriesStore } from '@/stores/transactionCategory.ts';
-import { useTransactionTagsStore } from '@/stores/transactionTag.ts';
 import { useTransactionsStore } from '@/stores/transaction.ts';
 import { useTransactionTemplatesStore } from '@/stores/transactionTemplate.ts';
 
@@ -678,7 +692,6 @@ const {
     geoLocationStatusInfo,
     transactionDescriptionTitle,
     inputEmptyProblemMessage,
-    inputIsEmpty,
     setTransactionModel,
     updateTransactionModelFromRecognizedResponse,
     updateTransactionModelByAfterSaveAction,
@@ -688,14 +701,70 @@ const {
     getDisplayAmount,
     getTransactionPictureUrl
 } = useTransactionEditPageBase(pageTypeAndMode?.type || TransactionEditPageType.Transaction, pageTypeAndMode?.mode, query['type'] ? parseInt(query['type']) : undefined);
+const { walletGroups } = useWalletGroups();
+const walletPickerAccounts = computed(() => groupAccountsForPicker(
+    allVisibleCategorizedAccounts.value, walletGroups.value, /^zh/i.test(userStore.currentUserLanguage) ? '未分组账户' : 'Ungrouped accounts'
+));
+
 
 const isSupportClipboard = !!navigator.clipboard;
 
 const settingsStore = useSettingsStore();
 const userStore = useUserStore();
+const { members, memberIds, loadMembers } = useHouseholdMembers();
+const showHouseholdAttribution = computed(() => pageTypeAndMode?.type === TransactionEditPageType.Transaction
+    && transaction.value.type === TransactionType.Expense && visibleHouseholdMembers.value.length > 0);
+const selectedHouseholdTags = computed(() => (transaction.value.tagIds ?? []).filter(id => memberIds.value.has(id)));
+const selectedHouseholdMember = computed(() => selectedHouseholdTags.value.length === 1 ? selectedHouseholdTags.value[0] : '');
+const visibleHouseholdMembers = computed(() => members.value.filter(member => !member.hidden || selectedHouseholdTags.value.includes(member.id)));
+const standardTagIds = computed<string[]>({
+    get: () => (transaction.value.tagIds ?? []).filter(id => !showHouseholdAttribution.value || !memberIds.value.has(id)),
+    set: ids => {
+        transaction.value.tagIds = showHouseholdAttribution.value ? [...ids, ...selectedHouseholdTags.value] : ids;
+    }
+});
+
+function householdText(en: string, zh: string): string {
+    return /^zh/i.test(userStore.currentUserLanguage) ? zh : en;
+}
+
+const householdPaymentAccounts = computed(() => visibleHouseholdMembers.value.flatMap(member => {
+    const group = walletGroups.value.find(group => group.name === member.name);
+    if (!group) return [];
+    const accounts = allVisibleCategorizedAccounts.value.flatMap(category => category.accounts)
+        .filter(account => group.accountIds.includes(account.id));
+    return [{
+        category: member.id, name: member.name, icon: '', displayBalance: '',
+        accounts: accounts.map(account => ({
+            ...account, name: paymentTypeName(account.name, member.name),
+            id: JSON.stringify([member.id, account.id])
+        }))
+    }];
+}));
+
+const sourcePaymentSelection = computed({
+    get: () => showHouseholdAttribution.value
+        ? JSON.stringify([selectedHouseholdMember.value, transaction.value.sourceAccountId])
+        : transaction.value.sourceAccountId,
+    set: (value: unknown) => {
+        if (typeof value !== 'string') return;
+        if (showHouseholdAttribution.value) {
+            const [memberId, accountId] = JSON.parse(value) as [string, string];
+            transaction.value.tagIds = [...standardTagIds.value, memberId];
+            transaction.value.sourceAccountId = accountId;
+        } else {
+            transaction.value.sourceAccountId = value;
+        }
+    }
+});
+
+const householdPaymentTitle = computed(() => {
+    const member = visibleHouseholdMembers.value.find(member => member.id === selectedHouseholdMember.value);
+    return member ? member.name + ' · ' + paymentTypeName(sourceAccountName.value, member.name) : sourceAccountName.value;
+});
+
 const accountsStore = useAccountsStore();
 const transactionCategoriesStore = useTransactionCategoriesStore();
-const transactionTagsStore = useTransactionTagsStore();
 const transactionsStore = useTransactionsStore();
 const transactionTemplatesStore = useTransactionTemplatesStore();
 
@@ -980,7 +1049,7 @@ function init(): void {
     const promises: Promise<unknown>[] = [
         accountsStore.loadAllAccounts({ force: false }),
         transactionCategoriesStore.loadAllCategories({ force: false }),
-        transactionTagsStore.loadAllTags({ force: false }),
+        loadMembers(),
         transactionTemplatesStore.loadAllNormalTemplates({ force: false })
     ];
 
@@ -1073,6 +1142,10 @@ function init(): void {
             pageTypeAndMode.type === TransactionEditPageType.Transaction && (mode.value === TransactionEditPageMode.Edit || mode.value === TransactionEditPageMode.View)
         );
 
+        if (query['recognizedReceipt'] === 'true' && mode.value === TransactionEditPageMode.Add) {
+            transaction.value.tagIds = (transaction.value.tagIds ?? []).filter(id => !memberIds.value.has(id));
+        }
+
         if (pageTypeAndMode.type === TransactionEditPageType.Transaction && query['id'] && responses[4] instanceof Transaction) {
             if (fromTransaction && query['withTime'] && query['withTime'] === 'true') {
                 transaction.value.time = fromTransaction.time;
@@ -1125,7 +1198,7 @@ function init(): void {
 function save(afterAction: AfterSaveAction): void {
     const router = props.f7router;
 
-    if (mode.value === TransactionEditPageMode.View) {
+    if (loading.value || submitting.value || recognizing.value || mode.value === TransactionEditPageMode.View) {
         return;
     }
 
@@ -1133,6 +1206,12 @@ function save(afterAction: AfterSaveAction): void {
 
     if (problemMessage) {
         showAlert(problemMessage);
+        return;
+    }
+
+    if (showHouseholdAttribution.value && !selectedHouseholdMember.value
+        && (mode.value === TransactionEditPageMode.Add || selectedHouseholdTags.value.length > 1)) {
+        showAlert(householdText('Choose one household member or household shared expenses.', '请选择一个开支归属。'));
         return;
     }
 
@@ -1241,6 +1320,10 @@ function quickSave(): void {
     if (mode.value === TransactionEditPageMode.View) {
         return;
     }
+    if (inputEmptyProblemMessage.value) {
+        save(AfterSaveAction.GoBack);
+        return;
+    }
 
     if (pageTypeAndMode?.type === TransactionEditPageType.Transaction && mode.value === TransactionEditPageMode.Add) {
         const quickAddActionType = settingsStore.appSettings.quickAddButtonActionInMobileTransactionEditPage;
@@ -1273,7 +1356,11 @@ function recognizeText(text: string): void {
     showCancelableLoading('Recognizing', 'AI can make mistakes. Check important info.');
 
     transactionsStore.recognizeTransactionText({ text }).then(response => {
+        const householdTags = selectedHouseholdTags.value;
         updateTransactionModelFromRecognizedResponse(response);
+        if (showHouseholdAttribution.value) {
+            transaction.value.tagIds = [...standardTagIds.value, ...householdTags];
+        }
         closeAllDialog();
         recognizing.value = false;
     }).catch(error => {
@@ -1656,4 +1743,25 @@ init();
         resize: none;
     }
 }
+.household-save { background: #355e39; color: white; font-weight: 600; }
+.household-attribution-title { margin-bottom: 8px; font-size: 0.95rem; }
+.household-attribution-options { display: flex; flex-wrap: wrap; gap: 7px; }
+.household-attribution-options button {
+    flex: 1 1 auto;
+    min-height: 42px;
+    padding: 6px 9px;
+    border-radius: 8px;
+    border: 1px solid var(--f7-list-item-border-color, #d5ddd4);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}
+.household-attribution-options button[aria-pressed=true] {
+    border-color: #668562;
+    background: #e5efdf;
+    color: #25452a;
+    font-weight: 600;
+}
+.household-attribution small { opacity: 0.7; }
+
 </style>

@@ -378,6 +378,8 @@ func startWebServer(c *core.CliContext) error {
 			}
 
 			// Accounts
+			apiV1Route.GET("/accounts/wallet_groups/get.json", bindApi(api.Accounts.WalletGroupsGetHandler, config))
+			apiV1Route.POST("/accounts/wallet_groups/update.json", bindApi(api.Accounts.WalletGroupsUpdateHandler, config))
 			apiV1Route.GET("/accounts/list.json", bindApi(api.Accounts.AccountListHandler, config))
 			apiV1Route.GET("/accounts/get.json", bindApi(api.Accounts.AccountGetHandler, config))
 			apiV1Route.POST("/accounts/add.json", bindApi(api.Accounts.AccountCreateHandler, config))
@@ -480,11 +482,9 @@ func startWebServer(c *core.CliContext) error {
 				}
 			}
 
-			if config.ReceiptImageRecognitionLLMConfig != nil && config.ReceiptImageRecognitionLLMConfig.LLMProvider != "" {
-				if config.TransactionFromAIImageRecognition {
-					apiV1Route.POST("/llm/transactions/recognize_receipt_image.json", bindApi(api.LargeLanguageModels.RecognizeReceiptImageHandler, config))
-				}
-			}
+			apiV1Route.GET("/llm/image_models/get.json", bindApi(api.LargeLanguageModels.UserAIModelSettingsHandler, config, core.USER_TOKEN_TYPE_NORMAL))
+			apiV1Route.POST("/llm/image_models/update.json", bindApi(api.LargeLanguageModels.UserAIModelUpdateHandler, config, core.USER_TOKEN_TYPE_NORMAL))
+			apiV1Route.POST("/llm/transactions/recognize_receipt_image.json", bindApi(api.LargeLanguageModels.RecognizeReceiptImageHandler, config))
 
 			if config.CodingAssistantLLMConfig != nil && config.CodingAssistantLLMConfig.LLMProvider != "" {
 				if config.InsightsExplorerCodingAssistant {

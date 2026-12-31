@@ -57,3 +57,14 @@ func NewOpenAICompatibleLargeLanguageModelProvider(llmConfig *settings.LLMConfig
 		OpenAICompatibleModelID: llmConfig.OpenAICompatibleModelID,
 	})
 }
+
+// NewOpenAICompatibleChatCompletionsAdapter builds requests for callers that provide a restricted HTTP transport.
+func NewOpenAICompatibleChatCompletionsAdapter(baseURL, apiKey, modelID string) *CommonOpenAIChatCompletionsAPILargeLanguageModelAdapter {
+	return &CommonOpenAIChatCompletionsAPILargeLanguageModelAdapter{
+		apiProvider: &OpenAICompatibleChatCompletionsAPIProvider{
+			OpenAICompatibleBaseURL: baseURL,
+			OpenAICompatibleAPIKey:  apiKey,
+			OpenAICompatibleModelID: modelID,
+		},
+	}
+}

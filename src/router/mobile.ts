@@ -17,6 +17,7 @@ import AccountReconciliationStatementPage from '@/views/mobile/accounts/Reconcil
 import AccountMoveAllTransactionsPage from '@/views/mobile/accounts/MoveAllTransactionsPage.vue';
 
 import StatisticsTransactionPage from '@/views/mobile/statistics/TransactionPage.vue';
+import HouseholdExpensesPage from '@/views/mobile/statistics/HouseholdExpensesPage.vue';
 import StatisticsSettingsPage from '@/views/mobile/statistics/SettingsPage.vue';
 
 import TextSizeSettingsPage from '@/views/mobile/settings/TextSizeSettingsPage.vue';
@@ -207,6 +208,11 @@ const routes: Router.RouteParameters[] = [
     {
         path: '/account/move_all_transactions',
         async: asyncResolve(AccountMoveAllTransactionsPage),
+        beforeEnter: [checkLogin]
+    },
+    {
+        path: '/statistic/household',
+        async: asyncResolve(HouseholdExpensesPage),
         beforeEnter: [checkLogin]
     },
     {

@@ -173,7 +173,7 @@ func updateAllDatabaseTablesStructure(c *core.CliContext) error {
 
 	log.BootInfof(c, "[database.updateAllDatabaseTablesStructure] user custom exchange rate table maintained successfully")
 
-	err = datastore.Container.UserDataStore.SyncStructs(new(models.UserApplicationCloudSetting))
+	err = datastore.Container.UserDataStore.SyncStructs(new(models.UserApplicationCloudSetting), new(models.UserAIModelSettings), new(models.UserWalletGroups))
 
 	if err != nil {
 		return err

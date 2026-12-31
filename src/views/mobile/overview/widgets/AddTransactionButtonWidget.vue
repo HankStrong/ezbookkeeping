@@ -34,7 +34,7 @@
             <f7-list-item key="AIImageRecognition" link="#" no-chevron popover-close
                           :title="tt('AI Image Recognition')"
                           @click="emit('navigate', MobileOverviewWidgetNavigationType.AIImageRecognition)"
-                          v-if="isTransactionFromAIImageRecognitionEnabled() && finalDefaultAction !== AddTransactionButtonDefaultAction.AIImageRecognition">
+                          v-if="isUserAIImageRecognitionEnabled() && finalDefaultAction !== AddTransactionButtonDefaultAction.AIImageRecognition">
                 <template #media>
                     <f7-icon f7="wand_stars"></f7-icon>
                 </template>
@@ -51,6 +51,7 @@
 </template>
 
 <script setup lang="ts">
+import { isUserAIImageRecognitionEnabled } from '@/lib/userAIModels.ts';
 import { computed } from 'vue';
 
 import { useI18n } from '@/locales/helpers.ts';
@@ -67,8 +68,7 @@ import type { TransactionTemplate } from '@/models/transaction_template.ts';
 
 import { getContrastTextColor } from '@/lib/color.ts';
 import {
-    isTransactionFromAITextRecognitionEnabled,
-    isTransactionFromAIImageRecognitionEnabled
+    isTransactionFromAITextRecognitionEnabled
 } from '@/lib/server_settings.ts';
 
 const props = defineProps<{
@@ -98,7 +98,7 @@ const finalDefaultAction = computed<AddTransactionButtonDefaultAction>(() => {
         return AddTransactionButtonDefaultAction.AddTransactionFromTemplate;
     } else if (props.defaultAction === AddTransactionButtonDefaultAction.AIClipboardTextRecognition && isTransactionFromAITextRecognitionEnabled()) {
         return AddTransactionButtonDefaultAction.AIClipboardTextRecognition;
-    } else if (props.defaultAction === AddTransactionButtonDefaultAction.AIImageRecognition && isTransactionFromAIImageRecognitionEnabled()) {
+    } else if (props.defaultAction === AddTransactionButtonDefaultAction.AIImageRecognition && isUserAIImageRecognitionEnabled()) {
         return AddTransactionButtonDefaultAction.AIImageRecognition;
     }
 
@@ -166,7 +166,7 @@ const buttonStyle = computed<Record<string, string>>((): Record<string, string> 
     };
 });
 
-const hasTransactionAddMenuItems = computed<boolean>(() => isTransactionFromAITextRecognitionEnabled() || isTransactionFromAIImageRecognitionEnabled() || (allNormalTransactionTemplates.value && allNormalTransactionTemplates.value.length > 0));
+const hasTransactionAddMenuItems = computed<boolean>(() => isTransactionFromAITextRecognitionEnabled() || isUserAIImageRecognitionEnabled() || (allNormalTransactionTemplates.value && allNormalTransactionTemplates.value.length > 0));
 </script>
 
 <style>

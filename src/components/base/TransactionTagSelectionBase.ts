@@ -20,6 +20,7 @@ export type TransactionTagWithGroupHeader = TransactionTag | {
 export interface CommonTransactionTagSelectionProps {
     modelValue: string[];
     allowAddNewTag?: boolean;
+    excludedTagIds?: ReadonlySet<string>;
 }
 
 export function useTransactionTagSelectionBase(props: CommonTransactionTagSelectionProps, supportAddButtonInList: boolean, useClonedModelValue?: boolean) {
@@ -72,6 +73,9 @@ export function useTransactionTagSelectionBase(props: CommonTransactionTagSelect
         let hiddenCount = 0;
 
         for (const tag of values(transactionTagsStore.allTransactionTagsMap)) {
+            if (props.excludedTagIds?.has(tag.id)) {
+                continue;
+            }
             if (!lowerCaseTagSearchContent || NormalizedText.normalizeForSearch(tag.name).indexOf(lowerCaseTagSearchContent) >= 0) {
                 if (!tag.hidden) {
                     return false;
@@ -106,7 +110,7 @@ export function useTransactionTagSelectionBase(props: CommonTransactionTagSelect
             const visibleTags: TransactionTag[] = [];
 
             for (const tag of tagsInDefaultGroup) {
-                if (!tagFilterFn(tag)) {
+                if (props.excludedTagIds?.has(tag.id) || !tagFilterFn(tag)) {
                     continue;
                 }
 
@@ -144,7 +148,7 @@ export function useTransactionTagSelectionBase(props: CommonTransactionTagSelect
             const visibleTags: TransactionTag[] = [];
 
             for (const tag of tags) {
-                if (!tagFilterFn(tag)) {
+                if (props.excludedTagIds?.has(tag.id) || !tagFilterFn(tag)) {
                     continue;
                 }
 

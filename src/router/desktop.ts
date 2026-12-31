@@ -39,6 +39,7 @@ import UserSecuritySettingPage from '@/views/desktop/users/UserSecuritySettingPa
 import TwoFactorAuthPage from '@/views/desktop/users/TwoFactorAuthPage.vue';
 import DataManagementPage from '@/views/desktop/users/DataManagementPage.vue';
 import PreferencesSettingsPage from '@/views/desktop/settings/PreferencesSettingsPage.vue';
+import AIModelSettingsPage from '@/views/desktop/settings/AIModelSettingsPage.vue';
 import ApplicationLockPage from '@/views/desktop/settings/ApplicationLockPage.vue';
 import StatisticsSettingPage from '@/views/desktop/settings/StatisticsSettingPage.vue';
 import ApplicationCloudSyncSettingsPage from '@/views/desktop/settings/ApplicationCloudSyncSettingsPage.vue';
@@ -223,6 +224,11 @@ const router = createRouter({
                 {
                     path: '/settings/preferences',
                     component: PreferencesSettingsPage,
+                    beforeEnter: checkLogin
+                },
+                {
+                    path: '/settings/ai-models',
+                    component: AIModelSettingsPage,
                     beforeEnter: checkLogin
                 },
                 {

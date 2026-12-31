@@ -5,6 +5,9 @@
 </template>
 
 <script setup lang="ts">
+import { watchUserAIImageCapability } from '@/lib/userAIModels.ts';
+import services from '@/lib/services.ts';
+
 import { ref, computed, watch, onMounted } from 'vue';
 
 import type { Framework7Parameters, Notification, Actions, Dialog, Popover, Popup, Sheet } from 'framework7/types';
@@ -40,6 +43,13 @@ const rootStore = useRootStore();
 const settingsStore = useSettingsStore();
 const environmentsStore = useEnvironmentsStore();
 const userStore = useUserStore();
+watchUserAIImageCapability(() => userStore.currentUserBasicInfo?.username, async () => {
+    if (isUserUnlocked()) {
+        return (await services.getUserAIModels()).data.result?.imageEnabled;
+    }
+    return undefined;
+});
+
 const tokensStore = useTokensStore();
 const exchangeRatesStore = useExchangeRatesStore();
 

@@ -25,7 +25,7 @@
                      @taphold="openTransactionTemplatePopover">
                 <f7-icon f7="plus_square" class="ebk-tarbar-big-icon" aria-hidden="true"></f7-icon>
             </f7-link>
-            <f7-link class="link" href="/statistic/transaction" :aria-label="tt('Statistics')">
+            <f7-link class="link" href="/statistic/household" :aria-label="tt('Statistics')">
                 <f7-icon f7="chart_pie" aria-hidden="true"></f7-icon>
                 <span class="tabbar-label">{{ tt('Statistics') }}</span>
             </f7-link>
@@ -54,7 +54,7 @@
                 <f7-list-item key="AIImageRecognition" link="#" no-chevron popover-close
                               :title="tt('AI Image Recognition')"
                               @click="showAIReceiptImageRecognitionSheet = true"
-                              v-if="isTransactionFromAIImageRecognitionEnabled()">
+                              v-if="isUserAIImageRecognitionEnabled()">
                     <template #media>
                         <f7-icon f7="wand_stars"></f7-icon>
                     </template>
@@ -76,6 +76,7 @@
 </template>
 
 <script setup lang="ts">
+import { isUserAIImageRecognitionEnabled } from '@/lib/userAIModels.ts';
 import AIImageRecognitionSheet, { type AIImageRecognitionResult } from '@/components/mobile/AIImageRecognitionSheet.vue';
 import OfflineTransactions from '@/components/mobile/OfflineTransactions.vue';
 import OverviewDashboard from './overview/OverviewDashboard.vue';
@@ -118,8 +119,7 @@ import {
 import { isUserLogined, isUserUnlocked } from '@/lib/userstate.ts';
 import { getShareCacheImageBlob } from '@/lib/cache.ts';
 import {
-    isTransactionFromAITextRecognitionEnabled,
-    isTransactionFromAIImageRecognitionEnabled
+    isTransactionFromAITextRecognitionEnabled
 } from '@/lib/server_settings.ts';
 import logger from '@/lib/logger.ts';
 
@@ -161,7 +161,7 @@ const layout = computed<MobileOverviewLayout>(() => {
     }
 });
 
-const hasTransactionAddMenuItems = computed<boolean>(() => !!offlineTransactions.value || isTransactionFromAITextRecognitionEnabled() || isTransactionFromAIImageRecognitionEnabled() || (allNormalTransactionTemplates.value && allNormalTransactionTemplates.value.length > 0));
+const hasTransactionAddMenuItems = computed<boolean>(() => !!offlineTransactions.value || isTransactionFromAITextRecognitionEnabled() || isUserAIImageRecognitionEnabled() || (allNormalTransactionTemplates.value && allNormalTransactionTemplates.value.length > 0));
 
 async function addTransaction(): Promise<void> {
     if (checkingConnection || showTransactionTemplatePopover.value) {
@@ -338,7 +338,7 @@ function addByRecognizingClipboardText(): void {
 function onReceiptRecognitionChanged(result: AIImageRecognitionResult): void {
     const recognizedResponse = result.response;
     const autoUploadRecognizedImage = settingsStore.appSettings.autoUploadTransactionPictureForAIRecognition;
-    const params: string[] = [];
+    const params: string[] = ['recognizedReceipt=true'];
 
     if (recognizedResponse.type) {
         params.push(`type=${recognizedResponse.type}`);

@@ -71,7 +71,7 @@
                                             <v-list-item key="AIImageRecognition"
                                                          :title="tt('AI Image Recognition')"
                                                          :prepend-icon="mdiMagicStaff"
-                                                         v-if="isTransactionFromAIImageRecognitionEnabled()"
+                                                         v-if="isUserAIImageRecognitionEnabled()"
                                                          @click="addByRecognizingImage"></v-list-item>
                                             <v-divider class="my-1" v-if="allNormalTransactionTemplates && allNormalTransactionTemplates.length > 0" />
                                             <v-list-item :key="template.id"
@@ -720,6 +720,7 @@
 </template>
 
 <script setup lang="ts">
+import { isUserAIImageRecognitionEnabled } from '@/lib/userAIModels.ts';
 import { VMenu } from 'vuetify/components/VMenu';
 import PaginationButtons from '@/components/desktop/PaginationButtons.vue';
 import EditDialog from './list/dialogs/EditDialog.vue';
@@ -806,8 +807,7 @@ import { allTransactionPictures } from '@/lib/transaction.ts';
 import {
     isDataExportingEnabled,
     isDataImportingEnabled,
-    isTransactionFromAITextRecognitionEnabled,
-    isTransactionFromAIImageRecognitionEnabled
+    isTransactionFromAITextRecognitionEnabled
 } from '@/lib/server_settings.ts';
 import { scrollToSelectedItem, startDownloadFile } from '@/lib/ui/common.ts';
 import logger from '@/lib/logger.ts';

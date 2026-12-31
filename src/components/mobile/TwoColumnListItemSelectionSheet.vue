@@ -114,7 +114,7 @@ const currentPrimaryValue = ref<unknown>(getCurrentPrimaryValueBySecondaryValue(
 const currentSecondaryValue = ref<unknown>(props.modelValue);
 
 const filteredSubItems = computed<Record<string, unknown>[]>(() => getFilteredSubItems(selectedPrimaryItem.value));
-const selectedPrimaryItem = computed<unknown>(() => getSelectedPrimaryItem(currentPrimaryValue.value));
+const selectedPrimaryItem = computed<unknown>(() => getSelectedPrimaryItem(currentPrimaryValue.value) || filteredItems.value?.[0]);
 
 function isSecondarySelected(subItem: unknown): boolean {
     return isSecondaryValueSelected(currentSecondaryValue.value, subItem);

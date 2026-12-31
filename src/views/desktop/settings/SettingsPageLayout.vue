@@ -85,6 +85,12 @@
                 </router-link>
             </li>
             <li class="nav-link">
+                <router-link to="/settings/ai-models">
+                    <v-icon class="nav-item-icon" :icon="mdiCogOutline"/>
+                    <span class="nav-item-title">{{ /^zh/i.test(modelSettingsUser.currentUserLanguage) ? '大模型' : 'AI Models' }}</span>
+                </router-link>
+            </li>
+            <li class="nav-link">
                 <router-link to="/settings/application_lock">
                     <v-icon class="nav-item-icon" :icon="mdiLockOpenOutline"/>
                     <span class="nav-item-title">{{ tt('Application Lock') }}</span>
@@ -129,6 +135,8 @@
 </template>
 
 <script setup lang="ts">
+import { useUserStore } from '@/stores/user.ts';
+
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 
@@ -165,4 +173,5 @@ const route = useRoute();
 const { tt } = useI18n();
 
 const currentRoutePath = computed<string>(() => route.path);
+const modelSettingsUser = useUserStore();
 </script>

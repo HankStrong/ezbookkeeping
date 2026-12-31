@@ -150,7 +150,12 @@ func (a *LargeLanguageModelsApi) RecognizeTransactionTextHandler(c *core.WebCont
 
 // RecognizeReceiptImageHandler returns the recognized receipt image result
 func (a *LargeLanguageModelsApi) RecognizeReceiptImageHandler(c *core.WebContext) (any, *errs.Error) {
-	if a.CurrentConfig().ReceiptImageRecognitionLLMConfig == nil || a.CurrentConfig().ReceiptImageRecognitionLLMConfig.LLMProvider == "" || !a.CurrentConfig().TransactionFromAIImageRecognition {
+	uid := c.GetCurrentUid()
+	_, modelSettings, err := loadUserAISettings(c, uid)
+	if err != nil {
+		return nil, errs.ErrOperationFailed
+	}
+	if !a.userImageRecognitionEnabled(modelSettings) {
 		return nil, errs.ErrLargeLanguageModelProviderNotEnabled
 	}
 
@@ -161,7 +166,6 @@ func (a *LargeLanguageModelsApi) RecognizeReceiptImageHandler(c *core.WebContext
 		return nil, errs.ErrClientTimezoneOffsetInvalid
 	}
 
-	uid := c.GetCurrentUid()
 	user, err := a.users.GetUserById(c, uid)
 
 	if err != nil {
@@ -263,7 +267,12 @@ func (a *LargeLanguageModelsApi) RecognizeReceiptImageHandler(c *core.WebContext
 		UserPromptContentType: contentType,
 	}
 
-	llmResponse, err := llm.Container.GetJsonResponseByReceiptImageRecognitionModel(c, c.GetCurrentUid(), a.CurrentConfig(), llmRequest)
+	var llmResponse *data.LargeLanguageModelTextualResponse
+	if index := modelSettings.index(modelSettings.Selection); index >= 0 {
+		llmResponse, err = queryUserAIModel(c, uid, modelSettings.Models[index], llmRequest)
+	} else {
+		llmResponse, err = llm.Container.GetJsonResponseByReceiptImageRecognitionModel(c, uid, a.CurrentConfig(), llmRequest)
+	}
 
 	if err != nil {
 		log.Errorf(c, "[large_language_models.RecognizeReceiptImageHandler] failed to get llm response user \"uid:%d\", because %s", uid, err.Error())
@@ -277,7 +286,7 @@ func (a *LargeLanguageModelsApi) RecognizeReceiptImageHandler(c *core.WebContext
 	var result *models.RecognizedTransactionResult
 
 	if err := json.Unmarshal([]byte(llmResponse.Content), &result); err != nil {
-		log.Errorf(c, "[large_language_models.RecognizeReceiptImageHandler] failed to unmarshal recognized receipt image result from llm response \"%s\" for user \"uid:%d\", because %s", llmResponse.Content, uid, err.Error())
+		log.Errorf(c, "[large_language_models.RecognizeReceiptImageHandler] invalid receipt image response for user uid:%d", uid)
 		return nil, errs.Or(err, errs.ErrOperationFailed)
 	}
 

@@ -1,3 +1,4 @@
+import { isUserAIImageRecognitionEnabled } from '@/lib/userAIModels.ts';
 import { type PartialRecord, entries } from '@/core/base.ts';
 import {
     type OverviewWidgetSettingValue,
@@ -44,8 +45,7 @@ import {
 } from '@/lib/common.ts';
 
 import {
-    isTransactionFromAITextRecognitionEnabled,
-    isTransactionFromAIImageRecognitionEnabled
+    isTransactionFromAITextRecognitionEnabled
 } from '@/lib/server_settings.ts';
 
 function normalizeOverviewWidgetSettings(definition: OverviewWidgetDefinitionBase, settings: unknown): Record<string, OverviewWidgetSettingValue> {
@@ -188,7 +188,7 @@ export function getOverviewDataRequirements(layout: OverviewLayoutBase, definiti
 export function getOverviewWidgetSettingContext(): OverviewWidgetSettingContext {
     return {
         aiTextRecognitionEnabled: isTransactionFromAITextRecognitionEnabled(),
-        aiImageRecognitionEnabled: isTransactionFromAIImageRecognitionEnabled()
+        aiImageRecognitionEnabled: isUserAIImageRecognitionEnabled()
     };
 }
 
