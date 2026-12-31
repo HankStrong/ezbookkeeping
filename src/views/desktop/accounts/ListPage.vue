@@ -48,10 +48,10 @@
         </template>
 
         <template #content>
-            <wallet-groups-panel v-if="walletGroupsLoaded && !loading"
-                                 :groups="walletGroups" :accounts="walletViewAccounts" :visible="viewByWallet"
-                                 @toggle="viewByWallet = !viewByWallet" @saved="walletGroups = $event"
-                                 @account="openWalletAccount" />
+            <household-accounts-manager v-if="walletGroupsLoaded && !loading"
+                                        :groups="walletGroups" :accounts="accountsStore.allPlainAccounts"
+                                        :visible="viewByWallet" @toggle="viewByWallet = !viewByWallet"
+                                        @saved="walletGroups = $event" @edit="edit" @transactions="openWalletAccount" />
             <v-window v-if="!walletGroups.length || !viewByWallet" class="d-flex flex-grow-1 disable-tab-transition w-100-window-container" v-model="activeTab">
                 <v-window-item value="accountPage">
                     <v-card min-height="780">
@@ -340,7 +340,7 @@
 </template>
 
 <script setup lang="ts">
-import WalletGroupsPanel from '@/components/common/WalletGroupsPanel.vue';
+import HouseholdAccountsManager from '@/components/desktop/HouseholdAccountsManager.vue';
 import { useWalletGroups } from '@/lib/walletGroups.ts';
 import { useRouter } from 'vue-router';
 import ConfirmDialog from '@/components/desktop/ConfirmDialog.vue';
@@ -431,12 +431,6 @@ const accountsStore = useAccountsStore();
 const walletRouter = useRouter();
 const { walletGroups, walletGroupsLoaded } = useWalletGroups();
 const viewByWallet = ref(true);
-const walletViewAccounts = computed(() => accountsStore.allVisiblePlainAccounts.map(account => ({
-    id: account.id,
-    name: account.name,
-    comment: account.comment,
-    balance: accountBalance(account, undefined, showAccountBalance.value)
-})));
 
 function openWalletAccount(id: string): void {
     void walletRouter.push({ path: '/transaction/list', query: { accountIds: id } });

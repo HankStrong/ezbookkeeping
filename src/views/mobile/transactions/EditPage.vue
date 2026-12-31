@@ -715,7 +715,7 @@ const { members, memberIds, loadMembers } = useHouseholdMembers();
 const showHouseholdAttribution = computed(() => pageTypeAndMode?.type === TransactionEditPageType.Transaction
     && transaction.value.type === TransactionType.Expense && visibleHouseholdMembers.value.length > 0);
 const selectedHouseholdTags = computed(() => (transaction.value.tagIds ?? []).filter(id => memberIds.value.has(id)));
-const selectedHouseholdMember = computed(() => selectedHouseholdTags.value.length === 1 ? selectedHouseholdTags.value[0] : '');
+const selectedHouseholdMember = computed(() => walletGroups.value.find(group => group.accountIds.includes(transaction.value.sourceAccountId))?.name ?? '');
 const visibleHouseholdMembers = computed(() => members.value.filter(member => !member.hidden || selectedHouseholdTags.value.includes(member.id)));
 const standardTagIds = computed<string[]>({
     get: () => (transaction.value.tagIds ?? []).filter(id => !showHouseholdAttribution.value || !memberIds.value.has(id)),
@@ -731,8 +731,8 @@ function householdText(en: string, zh: string): string {
 const householdPaymentAccounts = computed(() => visibleHouseholdMembers.value.flatMap(member => {
     const group = walletGroups.value.find(group => group.name === member.name);
     if (!group) return [];
-    const accounts = allVisibleCategorizedAccounts.value.flatMap(category => category.accounts)
-        .filter(account => group.accountIds.includes(account.id));
+    const byId = new Map(allVisibleCategorizedAccounts.value.flatMap(category => category.accounts).map(account => [account.id, account]));
+    const accounts = group.accountIds.flatMap(id => byId.has(id) ? [byId.get(id)!] : []);
     return [{
         category: member.id, name: member.name, icon: '', displayBalance: '',
         accounts: accounts.map(account => ({
@@ -749,8 +749,7 @@ const sourcePaymentSelection = computed({
     set: (value: unknown) => {
         if (typeof value !== 'string') return;
         if (showHouseholdAttribution.value) {
-            const [memberId, accountId] = JSON.parse(value) as [string, string];
-            transaction.value.tagIds = [...standardTagIds.value, memberId];
+            const [, accountId] = JSON.parse(value) as [string, string];
             transaction.value.sourceAccountId = accountId;
         } else {
             transaction.value.sourceAccountId = value;

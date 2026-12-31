@@ -1,5 +1,6 @@
 import { computed } from 'vue';
 
+import { useWalletGroups } from '@/lib/walletGroups.ts';
 import { useTransactionTagsStore } from '@/stores/transactionTag.ts';
 
 export function useHouseholdMembers() {
@@ -7,11 +8,13 @@ export function useHouseholdMembers() {
     const householdGroup = computed(() => tags.allTransactionTagGroups.find(group =>
         group.name === '家庭成员' || group.name === 'Household members'
     ));
-    const members = computed(() => {
-        const id = householdGroup.value?.id;
-        return id ? [...(tags.allTransactionTagsByGroupMap[id] ?? [])].sort((a, b) => a.displayOrder - b.displayOrder) : [];
-    });
-    const memberIds = computed(() => new Set(members.value.map(member => member.id)));
+    const { walletGroups } = useWalletGroups();
+    const members = computed(() => walletGroups.value.map(group => ({
+        id: group.name, name: group.name, hidden: false
+    })));
+    const memberIds = computed(() => new Set(
+        (tags.allTransactionTagsByGroupMap[householdGroup.value?.id ?? ''] ?? []).map(tag => tag.id)
+    ));
 
     async function loadMembers(): Promise<void> {
         await Promise.all([tags.loadAllTagGroups({ force: false }), tags.loadAllTags({ force: false })]);
