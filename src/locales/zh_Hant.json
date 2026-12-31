@@ -2278,6 +2278,7 @@
     "Click here to paste a transaction description": "點擊這裡貼上交易描述",
     "Uploaded text and personal data will be sent to the large language model, please be aware of potential privacy risks.": "上傳的文字和個人資料會被發送到大型語言模型（LLM），請注意潛在的隱私風險。",
     "AI Image Recognition": "AI識圖",
+    "Select multiple images for AI analysis": "選擇多張圖片，批次 AI 分析",
     "Unable to load image": "無法載入圖片",
     "Unable to recognize image": "無法識別圖片",
     "AI image recognition is disabled": "AI識圖已停用",

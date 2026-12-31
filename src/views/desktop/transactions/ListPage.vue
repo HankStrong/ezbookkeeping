@@ -52,36 +52,11 @@
                 <v-window-item value="transactionPage">
                     <v-card min-height="920">
                         <template #title>
-                            <div class="title-and-toolbar d-flex align-center text-no-wrap">
+                            <div class="title-and-toolbar d-flex align-center flex-wrap ga-2">
                                 <span>{{ tt('Transaction List') }}</span>
-                                <v-btn class="ms-3" color="default" variant="outlined"
-                                       :disabled="loading || !canAddTransaction" @click="add()">
-                                    {{ tt('Add') }}
-                                    <v-menu activator="parent" max-height="500" :open-on-hover="true">
-                                        <v-list>
-                                            <v-list-item key="AddMultipleTransactions"
-                                                         :title="tt('Add Multiple Transactions')"
-                                                         :prepend-icon="mdiTablePlus"
-                                                         @click="addMultiple"></v-list-item>
-                                            <v-list-item key="AIClipboardTextRecognition"
-                                                         :title="tt('AI Clipboard Text Recognition')"
-                                                         :prepend-icon="mdiMagicStaff"
-                                                         v-if="isTransactionFromAITextRecognitionEnabled()"
-                                                         @click="addByRecognizingClipboardText"></v-list-item>
-                                            <v-list-item key="AIImageRecognition"
-                                                         :title="tt('AI Image Recognition')"
-                                                         :prepend-icon="mdiMagicStaff"
-                                                         v-if="isUserAIImageRecognitionEnabled()"
-                                                         @click="addByRecognizingImage"></v-list-item>
-                                            <v-divider class="my-1" v-if="allNormalTransactionTemplates && allNormalTransactionTemplates.length > 0" />
-                                            <v-list-item :key="template.id"
-                                                         :title="template.name"
-                                                         :prepend-icon="mdiTextBoxOutline"
-                                                         v-for="template in allNormalTransactionTemplates"
-                                                         @click="add(template)"></v-list-item>
-                                        </v-list>
-                                    </v-menu>
-                                </v-btn>
+                                <transaction-add-menu v-if="!settingsStore.appSettings.showAddTransactionButtonInDesktopNavbar"
+                                                      class="ms-3" :disabled="loading || !canAddTransaction"
+                                                      @select="handleTransactionAdd" />
                                 <v-btn class="ms-3" color="default" variant="outlined"
                                        :disabled="loading" @click="importTransaction"
                                        v-if="isDataImportingEnabled()">
@@ -720,11 +695,12 @@
 </template>
 
 <script setup lang="ts">
-import { isUserAIImageRecognitionEnabled } from '@/lib/userAIModels.ts';
 import { VMenu } from 'vuetify/components/VMenu';
 import PaginationButtons from '@/components/desktop/PaginationButtons.vue';
 import EditDialog from './list/dialogs/EditDialog.vue';
 import BatchAddDialog from './list/dialogs/BatchAddDialog.vue';
+import TransactionAddMenu from '@/components/desktop/TransactionAddMenu.vue';
+import type { TransactionAddAction } from '@/stores/desktopPage.ts';
 import AIImageRecognitionDialog from './list/dialogs/AIImageRecognitionDialog.vue';
 import ImportDialog from './import/ImportDialog.vue';
 import AccountFilterSettingsDialog from '@/views/desktop/common/dialogs/AccountFilterSettingsDialog.vue';
@@ -806,8 +782,7 @@ import {
 import { allTransactionPictures } from '@/lib/transaction.ts';
 import {
     isDataExportingEnabled,
-    isDataImportingEnabled,
-    isTransactionFromAITextRecognitionEnabled
+    isDataImportingEnabled
 } from '@/lib/server_settings.ts';
 import { scrollToSelectedItem, startDownloadFile } from '@/lib/ui/common.ts';
 import logger from '@/lib/logger.ts';
@@ -826,9 +801,6 @@ import {
     mdiArrowRight,
     mdiPound,
     mdiImageOutline,
-    mdiMagicStaff,
-    mdiTablePlus,
-    mdiTextBoxOutline,
     mdiTextBoxEditOutline
 } from '@mdi/js';
 
@@ -962,7 +934,6 @@ const showFilterCategoryDialog = ref<boolean>(false);
 const showFilterTagDialog = ref<boolean>(false);
 
 const isDarkMode = computed<boolean>(() => theme.global.name.value === ThemeType.Dark);
-const allNormalTransactionTemplates = computed<TransactionTemplate[]>(() => transactionTemplatesStore.allVisibleNormalTemplates);
 const allPageCounts = computed<NameNumeralValue[]>(() => getTablePageOptions(DEFAULT_PAGE_COUNTS, undefined, false, true));
 const recentMonthDateRanges = computed<LocalizedRecentMonthDateRange[]>(() => getAllRecentMonthDateRanges(pageType.value === TransactionListPageType.List.type || pageType.value === TransactionListPageType.Gallery.type, true));
 
@@ -1255,6 +1226,7 @@ function reload(force: boolean, init: boolean): void {
         transactionTagsStore.loadAllTags({ force: false })
     ]).then(() => {
         if (init) {
+            consumeTransactionAdd();
             if (desktopPageStore.showAddTransactionDialogInTransactionList) {
                 desktopPageStore.resetShowAddTransactionDialogInTransactionList();
                 add();
@@ -1699,35 +1671,33 @@ function addByRecognizingClipboardText(): void {
     }
 }
 
-function addByRecognizingImage(): void {
-    aiImageRecognitionDialog.value?.open().then(result => {
-        const recognizedResponse = result.response;
-        const autoUploadRecognizedImage = settingsStore.appSettings.autoUploadTransactionPictureForAIRecognition;
+async function addByRecognizingImage(): Promise<void> {
+    try {
+        const results = await aiImageRecognitionDialog.value?.open();
+        if (!results) return;
+        for (const result of results) {
+            const recognizedResponse = result.response;
+            const autoUploadRecognizedImage = settingsStore.appSettings.autoUploadTransactionPictureForAIRecognition;
 
-        editDialog.value?.open({
-            time: recognizedResponse.time,
-            type: recognizedResponse.type,
-            categoryId: recognizedResponse.categoryId,
-            accountId: recognizedResponse.sourceAccountId,
-            destinationAccountId: recognizedResponse.destinationAccountId,
-            amount: recognizedResponse.sourceAmount,
-            destinationAmount: recognizedResponse.destinationAmount,
-            tagIds: recognizedResponse.tagIds ? recognizedResponse.tagIds.join(',') : undefined,
-            comment: recognizedResponse.comment,
-            autoUploadPicture: autoUploadRecognizedImage ? result.imageFile : undefined,
-            noTransactionDraft: true
-        }).then(result => {
-            if (result && result.message) {
-                desktopPageStore.addToast(result.message);
-            }
-
+            const saved = await editDialog.value?.open({
+                time: recognizedResponse.time,
+                type: recognizedResponse.type,
+                categoryId: recognizedResponse.categoryId,
+                accountId: recognizedResponse.sourceAccountId,
+                destinationAccountId: recognizedResponse.destinationAccountId,
+                amount: recognizedResponse.sourceAmount,
+                destinationAmount: recognizedResponse.destinationAmount,
+                tagIds: recognizedResponse.tagIds ? recognizedResponse.tagIds.join(',') : undefined,
+                comment: recognizedResponse.comment,
+                autoUploadPicture: autoUploadRecognizedImage ? result.imageFile : undefined,
+                noTransactionDraft: true
+            });
+            if (saved?.message) desktopPageStore.addToast(saved.message);
             reload(false, false);
-        }).catch(error => {
-            if (error) {
-                desktopPageStore.addErrorToast(error);
-            }
-        });
-    });
+        }
+    } catch (error) {
+        if (error) desktopPageStore.addErrorToast(error instanceof Error ? error.message : typeof error === 'string' ? error : tt('Unable to recognize image'));
+    }
 }
 
 function importTransaction(): void {
@@ -1869,6 +1839,28 @@ onBeforeRouteUpdate((to) => {
     } else {
         init({});
     }
+});
+
+function handleTransactionAdd(action: TransactionAddAction): void {
+    if (!canAddTransaction.value) return;
+    if (action.type === 'image') void addByRecognizingImage();
+    else if (action.type === 'text') addByRecognizingClipboardText();
+    else if (action.type === 'multiple') addMultiple();
+    else add(action.template);
+}
+
+function consumeTransactionAdd(): void {
+    const action = desktopPageStore.transactionAddAction;
+    if (!action) return;
+    desktopPageStore.transactionAddAction = null;
+    handleTransactionAdd(action);
+}
+
+watch(() => desktopPageStore.transactionAddAction, () => {
+    if (!loading.value) consumeTransactionAdd();
+});
+watch(loading, value => {
+    if (!value) consumeTransactionAdd();
 });
 
 watch(() => desktopPageStore.showAddTransactionDialogInTransactionList, (newValue) => {

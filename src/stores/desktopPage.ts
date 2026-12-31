@@ -7,6 +7,13 @@ import type { ErrorResponse } from '@/core/api.ts';
 import { isDefined, isObject, isString } from '@/lib/common.ts';
 import { generateRandomUUID } from '@/lib/misc.ts';
 
+import type { TransactionTemplate } from '@/models/transaction_template.ts';
+
+export interface TransactionAddAction {
+    type: 'manual' | 'multiple' | 'image' | 'text' | 'template';
+    template?: TransactionTemplate;
+}
+
 interface DesktopMessageToast {
     readonly type: 'message'
     readonly id: string;
@@ -23,6 +30,7 @@ interface DesktopErrorToast {
 export type DesktopToast = DesktopMessageToast | DesktopErrorToast;
 
 export const useDesktopPageStore = defineStore('desktopPages', () => {
+    const transactionAddAction = ref<TransactionAddAction | null>(null);
     const pendingToastQueue = ref<DesktopToast[]>([]);
     const showingToastQueue = ref<DesktopToast[]>([]);
 
@@ -122,6 +130,7 @@ export const useDesktopPageStore = defineStore('desktopPages', () => {
     }
 
     return {
+        transactionAddAction,
         // states
         pendingToastQueue,
         showAddTransactionDialogInTransactionList,

@@ -88,15 +88,8 @@
                                     </v-btn>
                                 </router-link>
 
-                                <router-link class="d-inline-flex align-center" to="/transaction/list?pageType=0&dateType=7"
-                                             v-if="showAddTransactionButtonInDesktopNavbar">
-                                    <v-btn class="add-transaction-button ms-2" color="primary" density="comfortable" variant="flat"
-                                           :aria-label="tt('Add Transaction')" :icon="true"
-                                           @click="showAddDialogInTransactionListPage">
-                                        <v-icon :icon="mdiPlus" size="22" />
-                                        <v-tooltip activator="parent">{{ tt('Add Transaction') }}</v-tooltip>
-                                    </v-btn>
-                                </router-link>
+                                <transaction-add-menu class="ms-2" v-if="showAddTransactionButtonInDesktopNavbar"
+                                                      @select="requestTransactionAdd" />
                             </slot>
                         </div>
                         <v-spacer />
@@ -178,6 +171,8 @@
 </template>
 
 <script setup lang="ts">
+import TransactionAddMenu from '@/components/desktop/TransactionAddMenu.vue';
+import type { TransactionAddAction } from '@/stores/desktopPage.ts';
 import AboutDialog from '@/views/desktop/common/dialogs/AboutDialog.vue';
 
 import { ref, computed } from 'vue';
@@ -209,7 +204,6 @@ import {
     mdiChartPieOutline,
     mdiCompass,
     mdiCompassOutline,
-    mdiPlus,
     mdiCellphone,
     mdiThemeLightDark,
     mdiWeatherSunny,
@@ -305,8 +299,11 @@ function logout(): void {
     });
 }
 
-function showAddDialogInTransactionListPage(): void {
-    desktopPageStore.setShowAddTransactionDialogInTransactionList();
+function requestTransactionAdd(action: TransactionAddAction): void {
+    desktopPageStore.transactionAddAction = action;
+    if (route.path !== '/transaction/list') {
+        router.push('/transaction/list?pageType=0&dateType=7');
+    }
 }
 </script>
 

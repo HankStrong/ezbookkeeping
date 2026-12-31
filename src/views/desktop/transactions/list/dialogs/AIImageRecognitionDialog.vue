@@ -6,6 +6,7 @@
                                   :cancel-button-title="tt('Cancel')"
                                   @cancel="cancel">
             <template #toolbar>
+                <span v-if="batchFiles.length" class="mx-2">已分析 {{ batchResults.length }} / {{ batchFiles.length }} 张，完成后逐笔确认；中断后可再次点击识别继续</span>
                 <v-btn class="mx-2" density="comfortable" variant="outlined"
                        :disabled="loading || recognizing || !imageFile" @click="recognize"
                        v-if="!recognizing">{{ tt('Recognize') }}
@@ -43,7 +44,7 @@
         </one-column-dialog-layout>
     </v-dialog>
 
-    <input ref="imageInput" type="file" style="display: none" :accept="SUPPORTED_IMAGE_EXTENSIONS" @change="openImage($event)" />
+    <input ref="imageInput" type="file" style="display: none" :accept="SUPPORTED_IMAGE_EXTENSIONS" multiple @change="openImage($event)" />
 </template>
 
 <script setup lang="ts">
@@ -80,8 +81,19 @@ const desktopPageStore = useDesktopPageStore();
 
 const imageInput = useTemplateRef<HTMLInputElement>('imageInput');
 
-let resolveFunc: ((result: AIImageRecognitionResult) => void) | null = null;
+let resolveFunc: ((result: AIImageRecognitionResult[]) => void) | null = null;
 let rejectFunc: ((reason?: unknown) => void) | null = null;
+
+const batchFiles = ref<File[]>([]);
+const batchResults = ref<AIImageRecognitionResult[]>([]);
+let runId = 0;
+
+function selectImages(files: File[]): void {
+    if (loading.value || recognizing.value || !files.length) return;
+    batchFiles.value = files;
+    batchResults.value = [];
+    loadImage(files[0]!);
+}
 
 const showState = ref<boolean>(false);
 const loading = ref<boolean>(false);
@@ -111,7 +123,10 @@ function loadImage(file: File): void {
     });
 }
 
-function open(): Promise<AIImageRecognitionResult> {
+function open(): Promise<AIImageRecognitionResult[]> {
+    batchFiles.value = [];
+    batchResults.value = [];
+    runId++;
     showState.value = true;
     loading.value = false;
     recognizing.value = false;
@@ -144,50 +159,52 @@ function openImage(event: Event): void {
         return;
     }
 
-    const image = el.files[0] as File;
+    const images = Array.from(el.files);
 
     el.value = '';
 
-    loadImage(image);
+    selectImages(images);
 }
 
-function recognize(): void {
-    if (loading.value || recognizing.value || !imageFile.value) {
-        return;
-    }
-
-    const currentImageFile = imageFile.value;
-    cancelRecognizingUuid.value = generateRandomUUID();
+async function recognize(): Promise<void> {
+    if (loading.value || recognizing.value || !batchFiles.value.length) return;
+    const currentRun = ++runId;
     recognizing.value = true;
-
-    transactionsStore.recognizeReceiptImage({
-        imageFile: imageFile.value,
-        cancelableUuid: cancelRecognizingUuid.value
-    }).then(response => {
-        resolveFunc?.({ response: response, imageFile: currentImageFile });
+    try {
+        while (batchResults.value.length < batchFiles.value.length) {
+            const file = batchFiles.value[batchResults.value.length]!;
+            const blob = await compressJpgImageByQuality(file, ImageUploadQualityType.HD720P);
+            if (currentRun !== runId) return;
+            const image = KnownFileType.JPG.createFileFromBlob(blob, 'image');
+            imageFile.value = image;
+            if (imageSrc.value) URL.revokeObjectURL(imageSrc.value);
+            imageSrc.value = URL.createObjectURL(blob);
+            cancelRecognizingUuid.value = generateRandomUUID();
+            const response = await transactionsStore.recognizeReceiptImage({
+                imageFile: image,
+                cancelableUuid: cancelRecognizingUuid.value
+            });
+            if (currentRun !== runId) return;
+            batchResults.value.push({ response, imageFile: image });
+            logger.info('Desktop image batch progress', { completed: batchResults.value.length, total: batchFiles.value.length });
+        }
+        resolveFunc?.([...batchResults.value]);
         showState.value = false;
-        recognizing.value = false;
-        cancelRecognizingUuid.value = undefined;
-    }).catch(error => {
-        if (error.canceled) {
-            return;
+    } catch (error) {
+        if (currentRun !== runId) return;
+        logger.error('Desktop image batch interrupted', { completed: batchResults.value.length, total: batchFiles.value.length });
+        desktopPageStore.addErrorToast(error instanceof Error ? error.message : typeof error === 'string' ? error : tt('Unable to recognize image'));
+    } finally {
+        if (currentRun === runId) {
+            recognizing.value = false;
+            cancelRecognizingUuid.value = undefined;
         }
-
-        recognizing.value = false;
-        cancelRecognizingUuid.value = undefined;
-
-        if (!error.processed) {
-            desktopPageStore.addErrorToast(error);
-        }
-    });
+    }
 }
 
 function cancelRecognize(): void {
-    if (!cancelRecognizingUuid.value) {
-        return;
-    }
-
-    transactionsStore.cancelRecognizeReceiptImage(cancelRecognizingUuid.value);
+    runId++;
+    if (cancelRecognizingUuid.value) transactionsStore.cancelRecognizeReceiptImage(cancelRecognizingUuid.value);
     recognizing.value = false;
     cancelRecognizingUuid.value = undefined;
 
@@ -195,6 +212,9 @@ function cancelRecognize(): void {
 }
 
 function cancel(): void {
+    runId++;
+    batchFiles.value = [];
+    batchResults.value = [];
     rejectFunc?.();
     showState.value = false;
     loading.value = false;
@@ -224,7 +244,7 @@ function onDrop(event: DragEvent): void {
     isDragOver.value = false;
 
     if (event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files.length && event.dataTransfer.files[0]) {
-        loadImage(event.dataTransfer.files[0] as File);
+        selectImages(Array.from(event.dataTransfer.files).filter(file => file.type.startsWith('image/')));
     }
 }
 
@@ -234,18 +254,13 @@ function onPaste(event: ClipboardEvent) {
         return;
     }
 
-    for (let i = 0; i < event.clipboardData.items.length; i++) {
-        const item = event.clipboardData.items[i];
-
-        if (item && item.type.startsWith('image/')) {
-            const file = item.getAsFile();
-
-            if (file) {
-                loadImage(file);
-                event.preventDefault();
-                return;
-            }
-        }
+    if (loading.value || recognizing.value) return;
+    const files = Array.from(event.clipboardData.items)
+        .filter(item => item.type.startsWith('image/'))
+        .map(item => item.getAsFile()).filter((file): file is File => !!file);
+    if (files.length) {
+        selectImages(files);
+        event.preventDefault();
     }
 }
 
