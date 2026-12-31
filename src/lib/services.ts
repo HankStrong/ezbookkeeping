@@ -320,6 +320,10 @@ axios.interceptors.response.use(response => {
 });
 
 export default {
+    listTransactionTrash: () => axios.get<ApiResponse<Array<{ id: string; comment: string; amount: number; deletedAt: number; expiresAt: number }>>>('v1/transactions/trash.json'),
+    restoreTransaction: (id: string) => axios.post<ApiResponse<boolean>>('v1/transactions/restore.json', { id }),
+    batchRestoreTransactions: (ids: string[]) => axios.post<ApiResponse<boolean>>('v1/transactions/batch_restore.json', { ids }),
+    permanentlyDeleteTrash: (ids: string[]) => axios.post<ApiResponse<boolean>>('v1/transactions/trash/delete.json', { ids, confirm: true }),
     setLocale: (locale: string) => {
         axios.defaults.headers.common['Accept-Language'] = locale;
     },

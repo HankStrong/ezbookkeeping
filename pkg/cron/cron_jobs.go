@@ -30,3 +30,9 @@ var CreateScheduledTransactionJob = &CronJob{
 		return services.Transactions.CreateScheduledTransactions(c, time.Now().Unix(), c.GetInterval())
 	},
 }
+
+var PurgeTransactionTrashJob = &CronJob{
+	Name: "PurgeTransactionTrash", Description: "Permanently remove transaction trash after 30 days.",
+	Period: CronJobFixedHourPeriod{Hour: 3},
+	Run:    func(c *core.CronContext) error { return services.Transactions.PurgeExpiredTransactionTrash(c) },
+}

@@ -414,6 +414,10 @@ func startWebServer(c *core.CliContext) error {
 			apiV1Route.POST("/transactions/move/all.json", bindApi(api.Transactions.TransactionMoveAllBetweenAccountsHandler, config))
 			apiV1Route.POST("/transactions/delete.json", bindApi(api.Transactions.TransactionDeleteHandler, config))
 			apiV1Route.POST("/transactions/batch_delete.json", bindApi(api.Transactions.TransactionBatchDeleteHandler, config))
+			apiV1Route.GET("/transactions/trash.json", bindApi(api.Transactions.TransactionTrashHandler, config))
+			apiV1Route.POST("/transactions/restore.json", bindApi(api.Transactions.TransactionRestoreHandler, config))
+			apiV1Route.POST("/transactions/batch_restore.json", bindApi(api.Transactions.TransactionBatchRestoreHandler, config))
+			apiV1Route.POST("/transactions/trash/delete.json", bindApi(api.Transactions.TransactionTrashDeleteHandler, config))
 
 			if config.EnableDataImport {
 				apiV1Route.POST("/transactions/parse_custom_file.json", bindApi(api.Transactions.TransactionParseImportCustomFileDataHandler, config))

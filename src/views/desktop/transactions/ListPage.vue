@@ -54,6 +54,10 @@
                         <template #title>
                             <div class="title-and-toolbar d-flex align-center flex-wrap ga-2">
                                 <span>{{ tt('Transaction List') }}</span>
+                                <v-btn class="ms-3" :disabled="loading" @click="openTrash">回收站</v-btn>
+                                <v-btn class="ms-3" :disabled="loading || !transactions.length" @click="selectedTransactionIds = transactions.map(item => item.id)">选择本页</v-btn>
+                                <v-btn v-if="selectedTransactionIds.length" class="ms-3" @click="selectedTransactionIds = []">取消选择</v-btn>
+                                <v-btn class="ms-3" :disabled="loading || !selectedTransactionIds.length" @click="batchDeleteDialog = true">批量删除 ({{ selectedTransactionIds.length }})</v-btn>
                                 <transaction-add-menu v-if="!settingsStore.appSettings.showAddTransactionButtonInDesktopNavbar"
                                                       class="ms-3" :disabled="loading || !canAddTransaction"
                                                       @select="handleTransactionAdd" />
@@ -546,6 +550,7 @@
                                 <tr class="transaction-table-row-data cursor-pointer"
                                     @click="show(transaction)">
                                     <td class="transaction-table-column-time">
+                                        <v-checkbox-btn :model-value="selectedTransactionIds.includes(transaction.id)" @click.stop @update:model-value="toggleTransactionSelection(transaction.id)" />
                                         <div class="d-flex flex-column">
                                             <span>{{ getDisplayTime(transaction) }}</span>
                                             <span class="text-body-small text-medium-emphasis" v-if="!isSameAsDefaultTimezoneOffsetMinutes(transaction)">{{ getDisplayTimezone(transaction) }}</span>
@@ -676,6 +681,48 @@
                             @error="onShowDateRangeError" />
 
     <edit-dialog ref="editDialog" :type="TransactionEditPageType.Transaction" />
+    <v-dialog v-model="trashDialog" max-width="1000" :persistent="trashBusy || trashDeleteDialog">
+        <v-card title="交易回收站">
+            <v-card-text>
+                <p>删除后保留 30 天，到期自动永久清理。恢复交易会同步恢复账户余额。最多显示最近 500 笔。</p>
+                <div class="d-flex flex-wrap ga-2 my-3">
+                    <v-btn :disabled="trashBusy || !trashItems.length" @click="selectedTrashIds = trashItems.map(item => item.id)">全选当前列表</v-btn>
+                    <v-btn :disabled="trashBusy || !selectedTrashIds.length" @click="selectedTrashIds = []">取消选择</v-btn>
+                    <v-btn color="primary" :disabled="trashBusy || !selectedTrashIds.length" @click="restoreTrash(selectedTrashIds)">批量恢复 ({{ selectedTrashIds.length }})</v-btn>
+                    <v-btn color="error" variant="outlined" :disabled="trashBusy || !selectedTrashIds.length" @click="confirmTrashDeletion(selectedTrashIds)">永久删除 ({{ selectedTrashIds.length }})</v-btn>
+                </div>
+                <v-alert v-if="trashError" type="error" class="my-3">{{ trashError }}</v-alert>
+                <v-progress-linear v-if="trashBusy" indeterminate />
+                <v-table><thead><tr><th>选择</th><th>描述</th><th>金额（原币种）</th><th>删除时间</th><th>到期时间</th><th>操作</th></tr></thead>
+                    <tbody><tr v-for="item in trashItems" :key="item.id">
+                        <td><v-checkbox-btn v-model="selectedTrashIds" :value="item.id" :disabled="trashBusy" :aria-label="`选择交易 ${item.comment || item.id}`" /></td>
+                        <td>{{ item.comment || '无描述' }}</td><td>{{ (item.amount / 100).toFixed(2) }}</td>
+                        <td>{{ new Date(item.deletedAt * 1000).toLocaleString() }}</td><td>{{ new Date(item.expiresAt * 1000).toLocaleString() }}</td>
+                        <td class="text-no-wrap"><v-btn :disabled="trashBusy" @click="restoreTrash([item.id])">恢复</v-btn><v-btn color="error" variant="text" :disabled="trashBusy" @click="confirmTrashDeletion([item.id])">永久删除</v-btn></td>
+                    </tr><tr v-if="!trashItems.length && !trashBusy"><td colspan="6">回收站为空</td></tr></tbody>
+                </v-table>
+            </v-card-text>
+            <v-card-actions><v-btn :disabled="trashBusy" @click="openTrash">刷新</v-btn><v-spacer /><v-btn :disabled="trashBusy" @click="trashDialog = false">关闭</v-btn></v-card-actions>
+        </v-card>
+    </v-dialog>
+    <v-dialog v-model="trashDeleteDialog" max-width="500" :persistent="trashBusy">
+        <v-card title="确认永久删除">
+            <v-card-text>
+                <v-alert type="warning">将立即永久删除 {{ trashDeleteIds.length }} 笔交易及其附件、备注和标签关联。转账两端一起删除，账户余额不变。此操作无法恢复。</v-alert>
+                <v-alert v-if="trashDeleteError" type="error" class="mt-3">{{ trashDeleteError }}</v-alert>
+                <v-checkbox v-model="trashDeleteConfirmed" :disabled="trashBusy" label="我确认永久删除，无法恢复" hide-details />
+            </v-card-text>
+            <v-card-actions><v-btn :disabled="trashBusy" @click="trashDeleteDialog = false">取消</v-btn><v-spacer /><v-btn color="error" :disabled="!trashDeleteConfirmed || trashBusy" :loading="trashBusy" @click="permanentlyDeleteTrash">立即永久删除</v-btn></v-card-actions>
+        </v-card>
+    </v-dialog>
+    <v-dialog v-model="batchDeleteDialog" max-width="480" :persistent="batchDeleting">
+        <v-card title="批量删除">
+            <v-card-text>确认将选中的 {{ selectedTransactionIds.length }} 笔交易移入回收站？保留 30 天后自动永久清理。
+                <v-text-field v-model="batchDeletePassword" label="账户密码" type="password" autocomplete="current-password" :disabled="batchDeleting" />
+            </v-card-text>
+            <v-card-actions><v-btn :disabled="batchDeleting" @click="batchDeleteDialog = false">取消</v-btn><v-btn color="error" :loading="batchDeleting" @click="deleteSelectedTransactions">确认删除</v-btn></v-card-actions>
+        </v-card>
+    </v-dialog>
     <batch-add-dialog ref="batchAddDialog" />
     <a-i-image-recognition-dialog ref="aiImageRecognitionDialog" />
     <receipt-batch-review ref="receiptBatchReview" />
@@ -697,6 +744,7 @@
 
 <script setup lang="ts">
 import { VMenu } from 'vuetify/components/VMenu';
+import services from '@/lib/services.ts';
 import PaginationButtons from '@/components/desktop/PaginationButtons.vue';
 import EditDialog from './list/dialogs/EditDialog.vue';
 import BatchAddDialog from './list/dialogs/BatchAddDialog.vue';
@@ -913,6 +961,99 @@ const accountFilterMenu = useTemplateRef<VMenu>('accountFilterMenu');
 const tagFilterMenu = useTemplateRef<VMenu>('tagFilterMenu');
 
 const editDialog = useTemplateRef<EditDialogType>('editDialog');
+const trashDialog = ref(false);
+const trashBusy = ref(false);
+const trashError = ref('');
+const trashHasRestored = ref(false);
+const selectedTrashIds = ref<string[]>([]);
+const trashDeleteDialog = ref(false);
+const trashDeleteIds = ref<string[]>([]);
+const trashDeleteConfirmed = ref(false);
+const trashDeleteError = ref('');
+const trashItems = ref<Array<{ id: string; comment: string; amount: number; deletedAt: number; expiresAt: number }>>([]);
+watch(trashDialog, open => {
+    if (!open && trashHasRestored.value) window.location.reload();
+});
+async function openTrash(): Promise<void> {
+    if (trashBusy.value) return;
+    trashDialog.value = true;
+    trashBusy.value = true;
+    trashError.value = '';
+    selectedTrashIds.value = [];
+    try {
+        const response = await services.listTransactionTrash();
+        if (!response.data.success || !response.data.result) throw new Error();
+        trashItems.value = response.data.result;
+    } catch { trashError.value = '无法读取回收站，请重试'; }
+    finally { trashBusy.value = false; }
+}
+function removeTrashItems(ids: string[]): void {
+    const removed = new Set(ids);
+    trashItems.value = trashItems.value.filter(item => !removed.has(item.id));
+    selectedTrashIds.value = selectedTrashIds.value.filter(id => !removed.has(id));
+}
+async function restoreTrash(ids: string[]): Promise<void> {
+    if (trashBusy.value || !ids.length) return;
+    const restoring = [...ids];
+    trashBusy.value = true;
+    trashError.value = '';
+    try {
+        const response = await services.batchRestoreTransactions(restoring);
+        if (!response.data.success || !response.data.result) throw new Error();
+        removeTrashItems(restoring);
+        trashHasRestored.value = true;
+        desktopPageStore.addToast(`已恢复 ${restoring.length} 笔交易，关闭回收站后刷新余额`);
+    } catch { trashError.value = '无法确认批量恢复结果，请刷新列表核对。恢复条件不满足时整批操作会回滚；请检查交易是否到期、关联账户/分类/标签是否可用，以及交易时间是否允许编辑。'; }
+    finally { trashBusy.value = false; }
+}
+function confirmTrashDeletion(ids: string[]): void {
+    if (trashBusy.value || !ids.length) return;
+    trashDeleteIds.value = [...ids];
+    trashDeleteConfirmed.value = false;
+    trashDeleteError.value = '';
+    trashDeleteDialog.value = true;
+}
+async function permanentlyDeleteTrash(): Promise<void> {
+    if (trashBusy.value || !trashDeleteConfirmed.value || !trashDeleteIds.value.length) return;
+    const deleting = [...trashDeleteIds.value];
+    trashBusy.value = true;
+    trashDeleteError.value = '';
+    try {
+        const response = await services.permanentlyDeleteTrash(deleting);
+        if (!response.data.success || !response.data.result) throw new Error();
+        removeTrashItems(deleting);
+        trashDeleteDialog.value = false;
+        desktopPageStore.addToast(`已永久删除 ${deleting.length} 笔交易`);
+    } catch { trashDeleteError.value = '永久删除失败，请取消并刷新回收站后核对。'; }
+    finally { trashBusy.value = false; }
+}
+
+const selectedTransactionIds = ref<string[]>([]);
+const batchDeleteDialog = ref(false);
+const batchDeletePassword = ref('');
+const batchDeleting = ref(false);
+function toggleTransactionSelection(id: string): void {
+    const index = selectedTransactionIds.value.indexOf(id);
+    if (index >= 0) selectedTransactionIds.value.splice(index, 1);
+    else selectedTransactionIds.value.push(id);
+}
+async function deleteSelectedTransactions(): Promise<void> {
+    if (batchDeleting.value || !selectedTransactionIds.value.length) return;
+    batchDeleting.value = true;
+    try {
+        await transactionsStore.batchDeleteTransactions({ transactionIds: [...selectedTransactionIds.value], password: batchDeletePassword.value });
+        selectedTransactionIds.value = [];
+        batchDeleteDialog.value = false;
+    } catch {
+        desktopPageStore.addErrorToast('批量删除失败，请刷新列表后核对交易并重试');
+    } finally {
+        batchDeletePassword.value = '';
+        batchDeleting.value = false;
+        reload(false, false);
+    }
+}
+
+
 const batchAddDialog = useTemplateRef<BatchAddDialogType>('batchAddDialog');
 const receiptBatchReview = useTemplateRef<InstanceType<typeof ReceiptBatchReview>>('receiptBatchReview');
 const aiImageRecognitionDialog = useTemplateRef<AIImageRecognitionDialogType>('aiImageRecognitionDialog');
@@ -1854,6 +1995,7 @@ watch(() => desktopPageStore.showAddTransactionDialogInTransactionList, (newValu
 });
 
 init(props);
+watch(transactions, () => { selectedTransactionIds.value = []; });
 </script>
 
 <style>
