@@ -53,7 +53,7 @@
                 </f7-list-item>
                 <f7-list-item key="AIImageRecognition" link="#" no-chevron popover-close
                               :title="tt('AI Image Recognition')"
-                              @click="showAIReceiptImageRecognitionSheet = true"
+                              @click="aiImageRecognitionSheet?.openPicker()"
                               v-if="isUserAIImageRecognitionEnabled()">
                     <template #media>
                         <f7-icon f7="wand_stars"></f7-icon>
@@ -143,6 +143,7 @@ const offlineSupported = import.meta.env['VITE_ENABLE_OFFLINE_BOOKKEEPING'] === 
     && window.isSecureContext && 'indexedDB' in window && 'serviceWorker' in navigator;
 const offlineTransactions = useTemplateRef<InstanceType<typeof OfflineTransactions>>('offlineTransactions');
 let checkingConnection = false;
+let suppressAddUntil = 0;
 
 const aiImageRecognitionSheet = useTemplateRef<AIImageRecognitionSheetType>('aiImageRecognitionSheet');
 
@@ -164,7 +165,7 @@ const layout = computed<MobileOverviewLayout>(() => {
 const hasTransactionAddMenuItems = computed<boolean>(() => !!offlineTransactions.value || isTransactionFromAITextRecognitionEnabled() || isUserAIImageRecognitionEnabled() || (allNormalTransactionTemplates.value && allNormalTransactionTemplates.value.length > 0));
 
 async function addTransaction(): Promise<void> {
-    if (checkingConnection || showTransactionTemplatePopover.value) {
+    if (Date.now() < suppressAddUntil || checkingConnection || showTransactionTemplatePopover.value) {
         return;
     }
     const offline = offlineTransactions.value;
@@ -190,6 +191,11 @@ async function addTransaction(): Promise<void> {
 }
 
 function openTransactionTemplatePopover(): void {
+    if (isUserAIImageRecognitionEnabled()) {
+        suppressAddUntil = Date.now() + 1000;
+        aiImageRecognitionSheet.value?.openPicker();
+        return;
+    }
     if (hasTransactionAddMenuItems.value) {
         showTransactionTemplatePopover.value = true;
     }
@@ -391,11 +397,12 @@ function onNavigate(type: MobileOverviewWidgetNavigationType, path?: string): vo
     } else if (type === MobileOverviewWidgetNavigationType.AIClipboardTextRecognition) {
         addByRecognizingClipboardText();
     } else if (type === MobileOverviewWidgetNavigationType.AIImageRecognition) {
-        showAIReceiptImageRecognitionSheet.value = true;
+        aiImageRecognitionSheet.value?.openPicker();
     }
 }
 
 function onPageAfterIn(): void {
+    aiImageRecognitionSheet.value?.resumePending();
     if (!loading.value) {
         reload();
     }

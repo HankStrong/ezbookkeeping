@@ -1,6 +1,6 @@
 <template>
     <f7-sheet swipe-to-close swipe-handler=".swipe-handler" style="height:auto"
-              :opened="show" @sheet:open="onSheetOpen" @sheet:closed="onSheetClosed">
+              :opened="show" @sheet:closed="onSheetClosed">
         <f7-toolbar class="toolbar-with-swipe-handler">
             <div class="swipe-handler"></div>
             <div class="left">
@@ -16,8 +16,10 @@
             </div>
         </f7-toolbar>
         <f7-page-content class="no-margin-vertical no-padding-vertical">
+            <f7-link @click="downloadDiagnostics">下载图片处理日志（v3）</f7-link>
             <div class="image-container display-flex justify-content-center" @click="showOpenImage">
                 <img :src="imageSrc" v-if="imageSrc" />
+                <span v-if="totalCount > 0" class="padding">图片 {{ completedCount + 1 }} / {{ totalCount }} · 已识别 {{ completedCount }} · v3</span>
                 <div class="image-container-background display-flex justify-content-center align-items-center text-align-center padding-horizontal" v-if="!imageSrc">
                     <div class="display-inline-flex flex-direction-column" v-if="!loading">
                         <span>{{ tt('Click here to select a receipt or transaction image') }}</span>
@@ -28,7 +30,7 @@
             </div>
         </f7-page-content>
 
-        <input ref="imageInput" type="file" style="display: none" :accept="`${SUPPORTED_IMAGE_EXTENSIONS};capture=camera`" @change="openImage($event)" />
+        <input ref="imageInput" type="file" style="display: none" :accept="SUPPORTED_IMAGE_EXTENSIONS" multiple @change="openImage($event)" />
     </f7-sheet>
 </template>
 
@@ -72,6 +74,26 @@ const transactionsStore = useTransactionsStore();
 
 const imageInput = useTemplateRef<HTMLInputElement>('imageInput');
 
+const pendingImages: File[] = [];
+const selectedCount = ref(0);
+const completedCount = ref(0);
+const totalCount = ref(0);
+let awaitingReturn = false;
+let pendingResult: AIImageRecognitionResult | undefined;
+let loadRevision = 0;
+
+function trace(event: string): void {
+    const entry = { time: new Date().toISOString(), version: 'image-queue-v3', event,
+        total: totalCount.value, completed: completedCount.value, pending: pendingImages.length,
+        loading: loading.value, recognizing: recognizing.value, awaitingReturn };
+    logger.info('Image recognition queue', entry);
+    try {
+        const entries = JSON.parse(localStorage.getItem('ebk-image-queue-log') || '[]');
+        entries.push(entry);
+        localStorage.setItem('ebk-image-queue-log', JSON.stringify(entries.slice(-100)));
+    } catch { /* Diagnostics must not interrupt recognition. */ }
+}
+
 const loading = ref<boolean>(false);
 const recognizing = ref<boolean>(false);
 const cancelRecognizingUuid = ref<string | undefined>(undefined);
@@ -79,11 +101,15 @@ const imageFile = ref<File | null>(null);
 const imageSrc = ref<string | undefined>(undefined);
 
 function loadImage(image: Blob): void {
+    const revision = ++loadRevision;
+    trace('load-start');
     loading.value = true;
     imageFile.value = null;
     imageSrc.value = undefined;
 
     compressJpgImageByQuality(image, ImageUploadQualityType.HD720P).then(blob => {
+        if (revision !== loadRevision) return;
+        trace('load-success');
         imageFile.value = KnownFileType.JPG.createFileFromBlob(blob, "image");
         imageSrc.value = URL.createObjectURL(blob);
         loading.value = false;
@@ -91,9 +117,20 @@ function loadImage(image: Blob): void {
         imageFile.value = null;
         imageSrc.value = undefined;
         loading.value = false;
+        trace('load-error');
         logger.error('failed to compress image', error);
         showToast('Unable to load image');
     });
+}
+
+function downloadDiagnostics(): void {
+    const blob = new Blob([localStorage.getItem('ebk-image-queue-log') || '[]'], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'image-queue-log.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
 function showOpenImage(): void {
@@ -115,7 +152,15 @@ function openImage(event: Event): void {
         return;
     }
 
-    const image = el.files[0] as File;
+    const images = Array.from(el.files);
+    pendingImages.splice(0, pendingImages.length, ...images);
+    selectedCount.value = pendingImages.length;
+    completedCount.value = 0;
+    totalCount.value = images.length;
+    awaitingReturn = false;
+    trace('selected');
+    emit('update:show', true);
+    const image = images[0]!;
 
     el.value = '';
 
@@ -128,6 +173,7 @@ function confirm(): void {
     }
 
     const currentImageFile = imageFile.value;
+    trace('recognition-start');
     cancelRecognizingUuid.value = generateRandomUUID();
     recognizing.value = true;
     showCancelableLoading('Recognizing', 'AI can make mistakes. Check important info.', 'Cancel Recognition', cancelRecognize);
@@ -136,12 +182,18 @@ function confirm(): void {
         imageFile: imageFile.value,
         cancelableUuid: cancelRecognizingUuid.value
     }).then(response => {
+        pendingImages.shift();
+        completedCount.value++;
+        selectedCount.value = pendingImages.length;
+        awaitingReturn = true;
+        trace('recognition-success');
         recognizing.value = false;
         cancelRecognizingUuid.value = undefined;
         closeAllDialog();
+        pendingResult = { response, imageFile: currentImageFile };
         emit('update:show', false);
-        emit('recognition:change', { response: response, imageFile: currentImageFile });
     }).catch(error => {
+        trace('recognition-error');
         if (error.canceled) {
             return;
         }
@@ -170,6 +222,10 @@ function cancelRecognize(): void {
 }
 
 function cancel(): void {
+    trace('cancel');
+    awaitingReturn = false;
+    pendingImages.length = 0;
+    selectedCount.value = 0;
     close();
 }
 
@@ -182,21 +238,38 @@ function close(): void {
     imageSrc.value = undefined;
 }
 
-function onSheetOpen(): void {
-    loading.value = false;
-    recognizing.value = false;
-    cancelRecognizingUuid.value = undefined;
-    imageFile.value = null;
-    imageSrc.value = undefined;
-}
-
 function onSheetClosed(): void {
+    trace('sheet-closed');
+    if (!awaitingReturn) {
+        cancel();
+        return;
+    }
     close();
+    if (pendingResult) {
+        const result = pendingResult;
+        pendingResult = undefined;
+        emit('recognition:change', result);
+    }
 }
 
-defineExpose({
-    loadImage
-});
+function openPicker(): void {
+    emit('update:show', true);
+    showOpenImage();
+}
+
+function resumePending(): void {
+    trace('page-return');
+    if (!awaitingReturn || loading.value || recognizing.value) return;
+    awaitingReturn = false;
+    const image = pendingImages[0];
+    selectedCount.value = pendingImages.length;
+    if (image) {
+        emit('update:show', true);
+        loadImage(image);
+    }
+}
+
+defineExpose({ loadImage, openPicker, resumePending });
 </script>
 
 <style>
