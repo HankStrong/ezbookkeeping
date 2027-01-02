@@ -123,17 +123,7 @@
                         <span>{{ tt('None') }}</span>
                     </div>
                 </template>
-                <tree-view-selection-sheet primary-key-field="id" primary-title-field="name"
-                                           primary-icon-field="icon" primary-icon-type-field="iconType" primary-icon-type="category" primary-color-field="color"
-                                           primary-hidden-field="hidden" primary-sub-items-field="subCategories"
-                                           secondary-key-field="id" secondary-value-field="id" secondary-title-field="name"
-                                           secondary-icon-field="icon" secondary-icon-type-field="iconType" secondary-icon-type="category" secondary-color-field="color"
-                                           secondary-hidden-field="hidden"
-                                           :enable-filter="true" :filter-placeholder="tt('Find category')" :filter-no-items-text="tt('No available category')"
-                                           :items="allCategories[CategoryType.Expense]"
-                                           v-model:show="showCategorySheet"
-                                           v-model="transaction.expenseCategoryId">
-                </tree-view-selection-sheet>
+                <category-selection-sheet :items="allCategories[CategoryType.Expense]" v-model:show="showCategorySheet" v-model="transaction.expenseCategoryId" />
             </f7-list-item>
 
             <f7-list-item
@@ -155,17 +145,7 @@
                         <span>{{ tt('None') }}</span>
                     </div>
                 </template>
-                <tree-view-selection-sheet primary-key-field="id" primary-title-field="name"
-                                           primary-icon-field="icon" primary-icon-type-field="iconType" primary-icon-type="category" primary-color-field="color"
-                                           primary-hidden-field="hidden" primary-sub-items-field="subCategories"
-                                           secondary-key-field="id" secondary-value-field="id" secondary-title-field="name"
-                                           secondary-icon-field="icon" secondary-icon-type-field="iconType" secondary-icon-type="category" secondary-color-field="color"
-                                           secondary-hidden-field="hidden"
-                                           :enable-filter="true" :filter-placeholder="tt('Find category')" :filter-no-items-text="tt('No available category')"
-                                           :items="allCategories[CategoryType.Income]"
-                                           v-model:show="showCategorySheet"
-                                           v-model="transaction.incomeCategoryId">
-                </tree-view-selection-sheet>
+                <category-selection-sheet :items="allCategories[CategoryType.Income]" v-model:show="showCategorySheet" v-model="transaction.incomeCategoryId" />
             </f7-list-item>
 
             <f7-list-item
@@ -187,17 +167,7 @@
                         <span>{{ tt('None') }}</span>
                     </div>
                 </template>
-                <tree-view-selection-sheet primary-key-field="id" primary-title-field="name"
-                                           primary-icon-field="icon" primary-icon-type-field="iconType" primary-icon-type="category" primary-color-field="color"
-                                           primary-hidden-field="hidden" primary-sub-items-field="subCategories"
-                                           secondary-key-field="id" secondary-value-field="id" secondary-title-field="name"
-                                           secondary-icon-field="icon" secondary-icon-type-field="iconType" secondary-icon-type="category" secondary-color-field="color"
-                                           secondary-hidden-field="hidden"
-                                           :enable-filter="true" :filter-placeholder="tt('Find category')" :filter-no-items-text="tt('No available category')"
-                                           :items="allCategories[CategoryType.Transfer]"
-                                           v-model:show="showCategorySheet"
-                                           v-model="transaction.transferCategoryId">
-                </tree-view-selection-sheet>
+                <category-selection-sheet :items="allCategories[CategoryType.Transfer]" v-model:show="showCategorySheet" v-model="transaction.transferCategoryId" />
             </f7-list-item>
 
             <f7-list-item
@@ -208,19 +178,10 @@
                 :title="showHouseholdAttribution ? householdPaymentTitle : sourceAccountName"
                 @click="showSourceAccountSheet = true"
             >
-                <two-column-list-item-selection-sheet primary-key-field="category" primary-value-field="category"
-                                                      primary-title-field="name" primary-footer-field="displayBalance"
-                                                      primary-icon-field="icon" primary-icon-type-field="iconType" primary-icon-type="account"
-                                                      primary-sub-items-field="accounts"
-                                                      :primary-title-i18n="!showHouseholdAttribution && !walletGroups.length"
-                                                      secondary-key-field="id" secondary-value-field="id"
-                                                      secondary-title-field="name" secondary-footer-field="displayBalance"
-                                                      secondary-icon-field="icon" secondary-icon-type-field="iconType" secondary-icon-type="account" secondary-color-field="color"
-                                                      :enable-filter="true" :filter-placeholder="tt('Find account')" :filter-no-items-text="tt('No available account')"
-                                                      :items="showHouseholdAttribution ? householdPaymentAccounts : walletPickerAccounts"
-                                                      v-model:show="showSourceAccountSheet"
-                                                      v-model="sourcePaymentSelection">
-                </two-column-list-item-selection-sheet>
+                <account-selection-sheet
+                    :primary-title-i18n="!showHouseholdAttribution && !walletGroups.length"
+                    :items="showHouseholdAttribution ? householdPaymentAccounts : walletPickerAccounts"
+                    v-model:show="showSourceAccountSheet" v-model="sourcePaymentSelection" />
             </f7-list-item>
 
             <f7-list-item
@@ -232,19 +193,8 @@
                 v-if="transaction.type === TransactionType.Transfer"
                 @click="showDestinationAccountSheet = true"
             >
-                <two-column-list-item-selection-sheet primary-key-field="category" primary-value-field="category"
-                                                      primary-title-field="name" primary-footer-field="displayBalance"
-                                                      primary-icon-field="icon" primary-icon-type-field="iconType" primary-icon-type="account"
-                                                      primary-sub-items-field="accounts"
-                                                      :primary-title-i18n="!walletGroups.length"
-                                                      secondary-key-field="id" secondary-value-field="id"
-                                                      secondary-title-field="name" secondary-footer-field="displayBalance"
-                                                      secondary-icon-field="icon" secondary-icon-type-field="iconType" secondary-icon-type="account" secondary-color-field="color"
-                                                      :enable-filter="true" :filter-placeholder="tt('Find account')" :filter-no-items-text="tt('No available account')"
-                                                      :items="walletPickerAccounts"
-                                                      v-model:show="showDestinationAccountSheet"
-                                                      v-model="transaction.destinationAccountId">
-                </two-column-list-item-selection-sheet>
+                <account-selection-sheet :primary-title-i18n="!walletGroups.length" :items="walletPickerAccounts"
+                    v-model:show="showDestinationAccountSheet" v-model="transaction.destinationAccountId" />
             </f7-list-item>
 
             <f7-list-item
@@ -565,7 +515,9 @@
 </template>
 
 <script setup lang="ts">
-import { paymentTypeName } from '@/lib/householdPayments.ts';
+import CategorySelectionSheet from '@/components/mobile/CategorySelectionSheet.vue';
+import AccountSelectionSheet from '@/components/mobile/AccountSelectionSheet.vue';
+import { buildPaymentAccountGroups, paymentTypeName } from '@/lib/householdPayments.ts';
 import { useHouseholdMembers } from '@/lib/householdMembers.ts';
 import { groupAccountsForPicker, useWalletGroups } from '@/lib/walletGroups.ts';
 import { ref, computed, useTemplateRef } from 'vue';
@@ -728,19 +680,17 @@ function householdText(en: string, zh: string): string {
     return /^zh/i.test(userStore.currentUserLanguage) ? zh : en;
 }
 
-const householdPaymentAccounts = computed(() => visibleHouseholdMembers.value.flatMap(member => {
-    const group = walletGroups.value.find(group => group.name === member.name);
-    if (!group) return [];
-    const byId = new Map(allVisibleCategorizedAccounts.value.flatMap(category => category.accounts).map(account => [account.id, account]));
-    const accounts = group.accountIds.flatMap(id => byId.has(id) ? [byId.get(id)!] : []);
-    return [{
-        category: member.id, name: member.name, icon: '', displayBalance: '',
-        accounts: accounts.map(account => ({
-            ...account, name: paymentTypeName(account.name, member.name),
-            id: JSON.stringify([member.id, account.id])
-        }))
-    }];
-}));
+const householdPaymentAccounts = computed(() => {
+    const memberByName = new Map(visibleHouseholdMembers.value.map(member => [member.name, member]));
+    return buildPaymentAccountGroups(
+        allVisibleCategorizedAccounts.value.flatMap(category => category.accounts),
+        walletGroups.value.filter(group => memberByName.has(group.name))
+    ).map(group => {
+        const member = memberByName.get(group.name)!;
+        return { ...group, category: member.id,
+            accounts: group.accounts.map(account => ({ ...account, id: JSON.stringify([member.id, account.id]) })) };
+    });
+});
 
 const sourcePaymentSelection = computed({
     get: () => showHouseholdAttribution.value

@@ -12,3 +12,23 @@ export function paymentTypeName(name: string, owner: string): string {
 export function paymentOwner(accountId: string, groups: WalletGroup[]): string {
     return groups.find(group => group.accountIds.includes(accountId))?.name ?? '';
 }
+
+/** Shared person/payment-type groups for manual entry and receipt review. */
+export function buildPaymentAccountGroups<T extends { id: string; name: string }>(
+    accounts: T[], groups: WalletGroup[], ungroupedName?: string
+) {
+    const byId = new Map(accounts.map(account => [account.id, account]));
+    const items = groups.map(group => ({
+        category: group.name, name: group.name, icon: '', displayBalance: '',
+        accounts: group.accountIds.flatMap(id => {
+            const account = byId.get(id);
+            return account ? [{ ...account, name: paymentTypeName(account.name, group.name) }] : [];
+        })
+    })).filter(group => group.accounts.length);
+    if (ungroupedName) {
+        const assigned = new Set(groups.flatMap(group => group.accountIds));
+        const ungrouped = accounts.filter(account => !assigned.has(account.id));
+        if (ungrouped.length) items.push({ category: ungroupedName, name: ungroupedName, icon: '', displayBalance: '', accounts: ungrouped });
+    }
+    return items;
+}

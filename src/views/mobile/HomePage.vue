@@ -72,7 +72,7 @@
         <a-i-image-recognition-sheet ref="aiImageRecognitionSheet"
                                      v-model:show="showAIReceiptImageRecognitionSheet"
                                      @recognition:change="onReceiptRecognitionChanged"/>
-        <receipt-batch-review ref="receiptBatchReview" />
+        <receipt-batch-review ref="receiptBatchReview" mobile />
     </f7-page>
 </template>
 
